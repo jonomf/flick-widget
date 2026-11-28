@@ -315,6 +315,7 @@ class FlickActivity : Activity(), FlickView.Listener {
 
     override fun onDestroy() {
         WidgetRenderer.setBlank(this, false)
+        SpotService.cover(false) // never leave the spot hidden
         super.onDestroy()
     }
 

@@ -46,6 +46,7 @@ class MainActivity : Activity() {
     private lateinit var spotHomeSwitch: Switch
     private lateinit var spotAutoSwitch: Switch
     private lateinit var lockButton: Button
+    private lateinit var a11yButton: Button
     private lateinit var dotButton: Button
     private lateinit var usageStatus: TextView
     private lateinit var usageButton: Button
@@ -154,6 +155,34 @@ class MainActivity : Activity() {
             }
         }
         col.addView(spotHomeSwitch)
+        a11yButton = Button(this).apply {
+            setOnClickListener {
+                if (FlickAccessibility.enabled(this@MainActivity)) {
+                    startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                } else {
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle("Exact home-screen detection")
+                        .setMessage(
+                            "Without it, Flick checks which app is in front about twice a second (usage access). " +
+                                "With Flick's accessibility option, Android tells it the moment an app opens, " +
+                                "so the spot is never late or wrong.\n\nAndroid's warning says it can see your " +
+                                "screen and act for you; Flick asks for neither. It only gets the name of the app " +
+                                "in front.\n\nIn Accessibility, find \"Flick: touch spot on home screen only\". " +
+                                "If it's greyed out (restricted setting): App info → ⋮ → Allow restricted settings, " +
+                                "then try again.",
+                        )
+                        .setPositiveButton("Open Accessibility") { _, _ ->
+                            startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                        }
+                        .setNeutralButton("App info") { _, _ ->
+                            startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+                        }
+                        .setNegativeButton("Not now", null)
+                        .show()
+                }
+            }
+        }
+        col.addView(a11yButton)
         lockButton = Button(this).apply { setOnClickListener { cycleLock() } }
         col.addView(lockButton)
         col.addView(body(
@@ -482,6 +511,9 @@ class MainActivity : Activity() {
             showSpotState()
         }
         spotSizeButton.text = "Spot size: ${Store.spotSizeDp(this)} dp (tap to change)"
+        a11yButton.text = if (FlickAccessibility.enabled(this)) "✓ Exact home-screen detection is on (accessibility)"
+        else "Make home-screen detection exact (optional, accessibility)…"
+        a11yButton.visibility = if (Store.spotHomeOnly(this)) View.VISIBLE else View.GONE
         lockButton.text = "Lock screen pad: ${Store.LOCK_NAMES[Store.lockMode(this)]} (tap to change)"
         spotStatus.text = when {
             on && allowed -> "✓ On. Put a finger on the spot and draw: flicks and zigzags start right away. " +

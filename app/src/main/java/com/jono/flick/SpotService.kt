@@ -329,32 +329,62 @@ class SpotService : Service(), FlickView.Listener {
         val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
         packageManager.queryIntentActivities(home, 0).map { it.activityInfo.packageName }.toSet()
     }
-    private var lastEventTs = 0L
     private var foreground: String? = null
 
-    /** With "only on the home screen": checks which app is in front about twice a second. */
+    /**
+     * With "only on the home screen": works out which app is in front about twice a second.
+     *
+     * Rather than following a running tally (which drifted: a missed event left the spot showing
+     * in an app, or hidden on the home screen), each check replays the last few minutes of
+     * Android's activity events: an activity is in front from its "resumed" until its "paused",
+     * and the most recently resumed one still in front is the answer. The lock screen hides it.
+     * With the accessibility option on, Android tells us directly instead (no checking).
+     */
     private val homeWatch = object : Runnable {
         override fun run() {
-            if (!Store.spotHomeOnly(this@SpotService) || !RecentApps.hasAccess(this@SpotService)) {
+            if (!Store.spotHomeOnly(this@SpotService)) {
                 setHome(true)
                 return
             }
-            runCatching {
-                val usm = getSystemService(UsageStatsManager::class.java)
-                val now = System.currentTimeMillis()
-                val ev = usm.queryEvents(if (lastEventTs == 0L) now - 60_000 else lastEventTs, now)
-                val e = UsageEvents.Event()
-                while (ev.hasNextEvent()) {
-                    ev.getNextEvent(e)
-                    if (e.eventType == UsageEvents.Event.ACTIVITY_RESUMED) foreground = e.packageName
-                    lastEventTs = maxOf(lastEventTs, e.timeStamp)
-                }
+            if (FlickAccessibility.running) return // it reports changes itself
+            if (!RecentApps.hasAccess(this@SpotService)) {
+                setHome(true)
+                return
             }
-            val fg = foreground
-            // Flick's own screens count as "home" (they open over it).
-            setHome(fg == null || fg in homePkgs || fg == packageName)
+            runCatching { currentApp() }.getOrNull()?.let { foreground = it }
+            val km = getSystemService(android.app.KeyguardManager::class.java)
+            setHome(!km.isKeyguardLocked && isHome(foreground))
             main.postDelayed(this, 450)
         }
+    }
+
+    /** The app in front, from the last 10 minutes of events; null if it can't tell. */
+    private fun currentApp(): String? {
+        val usm = getSystemService(UsageStatsManager::class.java)
+        val now = System.currentTimeMillis()
+        val ev = usm.queryEvents(now - 10 * 60_000L, now + 1000)
+        val e = UsageEvents.Event()
+        val inFront = LinkedHashMap<String, Long>() // "pkg/class" → when it resumed
+        while (ev.hasNextEvent()) {
+            ev.getNextEvent(e)
+            val key = e.packageName + "/" + e.className
+            when (e.eventType) {
+                UsageEvents.Event.ACTIVITY_RESUMED -> inFront[key] = e.timeStamp
+                UsageEvents.Event.ACTIVITY_PAUSED, UsageEvents.Event.ACTIVITY_STOPPED -> inFront.remove(key)
+            }
+        }
+        return inFront.maxByOrNull { it.value }?.key?.substringBefore('/')
+    }
+
+    /** Flick's own screens count as home (they open over it); unknown counts as home too. */
+    private fun isHome(pkg: String?) = pkg == null || pkg in homePkgs || pkg == packageName
+
+    /** From the accessibility option: an app's screen came to the front. */
+    fun onAppInFront(pkg: String) {
+        if (!Store.spotHomeOnly(this)) return
+        foreground = pkg
+        val km = getSystemService(android.app.KeyguardManager::class.java)
+        setHome(!km.isKeyguardLocked && isHome(pkg))
     }
 
     private fun setHome(v: Boolean) {
@@ -422,7 +452,8 @@ class SpotService : Service(), FlickView.Listener {
         const val ACTION_MOVE = "com.jono.flick.MOVE_SPOT"
         const val ACTION_OFF = "com.jono.flick.SPOT_OFF"
 
-        private var instance: SpotService? = null
+        var instance: SpotService? = null
+            private set
 
         /** Flick's own ring screen is showing (true) or gone (false): hide the spot meanwhile. */
         fun cover(on: Boolean) {

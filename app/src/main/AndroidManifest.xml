@@ -133,6 +133,18 @@
             <meta-data android:name="com.jono.widgets.asset" android:value="flick-widget.apk" />
         </receiver>
 
+        <!-- Optional: exact "only on the home screen" for the touch spot (which app is in front). -->
+        <service
+            android:name=".FlickAccessibility"
+            android:exported="false"
+            android:label="Flick: touch spot on home screen only"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/accessibility" />
+        </service>
+
         <!-- The touch spot: a floating Flick button you draw from directly. -->
         <service
             android:name=".SpotService"
