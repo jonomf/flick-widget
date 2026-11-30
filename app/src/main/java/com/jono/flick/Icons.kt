@@ -37,6 +37,9 @@ object Icons {
     /** The ready-made bitmap for [s] at the ring's size, if it's been drawn yet. */
     fun ringBitmap(s: Slot, px: Int): Bitmap? = if (px == ringPx) ring[s] else null
 
+    /** The ready-made bitmap at whatever size it was drawn (to scale down for small icons). */
+    fun ringBitmapAny(s: Slot): Bitmap? = ring[s]
+
     /**
      * Draws the bitmaps for the top level and the level under it, plus [extra] (e.g. an item
      * being placed). Runs on a background thread; [done] is called (on that thread) when finished.

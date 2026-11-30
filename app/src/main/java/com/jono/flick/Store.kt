@@ -168,6 +168,10 @@ object Store {
     fun preferPanels(ctx: Context): Boolean = prefs(ctx).getBoolean("prefer_panels", true)
     fun setPreferPanels(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean("prefer_panels", v).apply()
 
+    /** Extra rings around a tapped-open ring, showing what's deeper: 0 (just the 8), 1 or 2. */
+    fun outerRings(ctx: Context): Int = prefs(ctx).getInt("outer_rings", 1)
+    fun setOuterRings(ctx: Context, v: Int) = prefs(ctx).edit().putInt("outer_rings", v).apply()
+
     fun haptics(ctx: Context): Boolean = prefs(ctx).getBoolean("haptics", true)
     fun setHaptics(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean("haptics", v).apply()
 
