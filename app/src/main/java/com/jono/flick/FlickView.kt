@@ -50,6 +50,8 @@ class FlickView(
         fun onRingShown(shown: Boolean) {}
         /** A picker is about to cover the overlay: don't close when it does. */
         fun keepOpen(on: Boolean) {}
+        /** Dropped on the Settings zone: open Flick's settings (the stroke itself is ignored). */
+        fun onOpenSettings() {}
     }
 
     /** Assign mode: the app being placed, drawn under the finger. */
@@ -299,6 +301,12 @@ class FlickView(
                 startGesture(e.x, e.y, e.eventTime)
             }
             MotionEvent.ACTION_MOVE -> {
+                val z = inSettingsZone(e.x, e.y)
+                if (z != zoneHover) {
+                    zoneHover = z
+                    if (z) buzz(HapticFeedbackConstants.CLOCK_TICK)
+                    invalidate()
+                }
                 if (mode == Mode.DRAG) {
                     dragMove(e.x, e.y, e.eventTime)
                     return true
@@ -315,6 +323,19 @@ class FlickView(
                 invalidate()
             }
             MotionEvent.ACTION_UP -> {
+                // Let go on the Settings zone: open settings, ignore whatever the stroke picked.
+                val toSettings = zoneHover && inSettingsZone(e.x, e.y)
+                zoneHover = false
+                if (toSettings) {
+                    removeCallbacks(ticker)
+                    removeCallbacks(dragTick)
+                    dragItem = null
+                    rec = null
+                    mode = Mode.RING
+                    buzz(HapticFeedbackConstants.CONFIRM)
+                    listener.onOpenSettings()
+                    return true
+                }
                 if (mode == Mode.DRAG) {
                     drop()
                     return true
@@ -964,6 +985,39 @@ class FlickView(
         warmIcons()
     }
 
+    // ---------------------------------------------------------------- settings zone
+    // A strip at the bottom of the screen while the ring or a stroke is up: let go there to open
+    // Flick's settings instead of whatever was picked.
+
+    private var zoneHover = false
+
+    private fun zoneTop(): Float {
+        val nav = rootWindowInsets?.getInsets(android.view.WindowInsets.Type.navigationBars())?.bottom ?: 0
+        return height - nav - dp(64f)
+    }
+
+    private fun zoneShown() = !locked && !assign && (mode == Mode.RING || mode == Mode.DRAG || mode == Mode.GESTURE)
+
+    private fun inSettingsZone(x: Float, y: Float) = zoneShown() && height > 0 && y >= zoneTop()
+
+    private fun drawSettingsZone(c: Canvas) {
+        if (!zoneShown()) return
+        val top = zoneTop()
+        val bottom = top + dp(56f)
+        val rect = RectF(dp(16f), top, width - dp(16f), bottom)
+        fill.color = if (zoneHover) highlight else surface
+        fill.alpha = if (zoneHover) 235 else 60
+        c.drawRoundRect(rect, dp(28f), dp(28f), fill)
+        fill.alpha = 255
+        if (zoneHover) {
+            outline.color = accent
+            outline.alpha = 255
+            c.drawRoundRect(rect, dp(28f), dp(28f), outline)
+        }
+        val t = TextPaint(text).apply { alpha = if (zoneHover) 255 else 150 }
+        c.drawText("⚙  Settings", rect.centerX(), rect.centerY() + t.textSize / 3, t)
+    }
+
     override fun onDraw(c: Canvas) {
         if (!revealed) return
         val r = rec
@@ -975,6 +1029,7 @@ class FlickView(
             post { listener.onRingShown(ringVisible) }
         }
         c.drawColor(Color.argb(if (ringVisible) 228 else if (mode == Mode.GESTURE) 80 else 18, 0, 0, 0))
+        drawSettingsZone(c)
 
         carry?.let { item ->
             // The app being placed: above the ring, or under the finger while drawing.

@@ -309,6 +309,11 @@ class FlickActivity : Activity(), FlickView.Listener {
         SpotService.cover(true)
     }
 
+    override fun onOpenSettings() {
+        startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        onClose()
+    }
+
     override fun keepOpen(on: Boolean) {
         picking = on
     }

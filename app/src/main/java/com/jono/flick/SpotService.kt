@@ -316,6 +316,11 @@ class SpotService : Service(), FlickView.Listener {
 
     override fun onClose() = closeLayer()
 
+    override fun onOpenSettings() {
+        closeLayer()
+        runCatching { startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    }
+
     /** Empty spot: open Flick's panel to fill it (it has the app picker). */
     override fun onEmptySpot(path: List<Int>): Boolean {
         closeLayer()

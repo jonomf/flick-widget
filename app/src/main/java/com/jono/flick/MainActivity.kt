@@ -48,7 +48,7 @@ class MainActivity : Activity() {
     private lateinit var lockButton: Button
     private lateinit var a11yButton: Button
     private lateinit var dotButton: Button
-    private lateinit var outerButton: Button
+    private lateinit var outerSwitch: Switch
     private lateinit var usageStatus: TextView
     private lateinit var usageButton: Button
 
@@ -231,13 +231,13 @@ class MainActivity : Activity() {
         col.addView(dwellButton)
         ringDelayButton = Button(this).apply { setOnClickListener { cycleRingDelay() } }
         col.addView(ringDelayButton)
-        outerButton = Button(this).apply {
-            setOnClickListener {
-                Store.setOuterRings(this@MainActivity, if (Store.outerRings(this@MainActivity) > 0) 0 else 1)
-                showSettings()
-            }
+        outerSwitch = Switch(this).apply {
+            text = "Show deeper layers around a tapped-open ring"
+            isChecked = Store.outerRings(this@MainActivity) > 0
+            setOnCheckedChangeListener { _, on -> Store.setOuterRings(this@MainActivity, if (on) 1 else 0) }
+            setPadding(0, dp(6), 0, dp(6))
         }
-        col.addView(outerButton)
+        col.addView(outerSwitch)
         dotButton = Button(this).apply {
             setOnClickListener {
                 Store.setDotStyle(this@MainActivity, (Store.dotStyle(this@MainActivity) + 1) % Store.DOT_NAMES.size)
@@ -544,7 +544,6 @@ class MainActivity : Activity() {
         val rd = Store.ringDelayMs(this)
         ringDelayButton.text = if (rd == 0L) "After tapping the widget: wait for a flick (ring never shows by itself)"
         else "After tapping the widget: show the ring after $rd ms (tap to change)"
-        outerButton.text = "Tapped-open ring: " + (if (Store.outerRings(this) > 0) "show what's deeper around it" else "just the 8") + " (tap to change)"
         dotButton.text = "Empty spots: ${Store.DOT_NAMES[Store.dotStyle(this)]} (tap to change)"
     }
 
