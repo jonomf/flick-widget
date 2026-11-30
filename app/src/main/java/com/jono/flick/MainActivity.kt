@@ -209,6 +209,12 @@ class MainActivity : Activity() {
             setPadding(0, dp(6), 0, dp(6))
         })
         col.addView(Switch(this).apply {
+            text = "Open a widget's pop-up panel instead of its app, when it has one (e.g. Repos)"
+            isChecked = Store.preferPanels(this@MainActivity)
+            setOnCheckedChangeListener { _, on -> Store.setPreferPanels(this@MainActivity, on) }
+            setPadding(0, dp(6), 0, dp(6))
+        })
+        col.addView(Switch(this).apply {
             text = "Ask before calling someone (off: calls start right away)"
             isChecked = Store.confirmCalls(this@MainActivity)
             setOnCheckedChangeListener { _, on -> Store.setConfirmCalls(this@MainActivity, on) }

@@ -41,6 +41,10 @@
             <data android:scheme="https" />
         </intent>
         <package android:name="com.android.chrome" />
+        <!-- Widget apps that offer their pop-up panel (Repos, …). -->
+        <intent>
+            <action android:name="com.jono.widgets.PANEL" />
+        </intent>
         <package android:name="com.whatsapp" />
         <package android:name="com.whatsapp.w4b" />
         <!-- The Widget Updater, which checks for new builds and installs them. -->

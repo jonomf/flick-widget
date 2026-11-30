@@ -164,6 +164,10 @@ object Store {
     fun confirmCalls(ctx: Context): Boolean = prefs(ctx).getBoolean("confirm_calls", true)
     fun setConfirmCalls(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean("confirm_calls", v).apply()
 
+    /** Open an app's widget panel instead of the app, when it offers one. */
+    fun preferPanels(ctx: Context): Boolean = prefs(ctx).getBoolean("prefer_panels", true)
+    fun setPreferPanels(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean("prefer_panels", v).apply()
+
     fun haptics(ctx: Context): Boolean = prefs(ctx).getBoolean("haptics", true)
     fun setHaptics(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean("haptics", v).apply()
 

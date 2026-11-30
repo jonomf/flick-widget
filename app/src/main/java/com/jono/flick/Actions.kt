@@ -32,7 +32,8 @@ object Actions {
             }.isSuccess
         }
         val intent = when (item) {
-            is Slot.App -> ctx.packageManager.getLaunchIntentForPackage(item.pkg)
+            is Slot.App -> (if (Store.preferPanels(ctx)) panelIntent(ctx, item.pkg) else null)
+                ?: ctx.packageManager.getLaunchIntentForPackage(item.pkg)
             is Slot.Contact -> contactIntent(ctx, item)
             is Slot.Link -> linkIntent(ctx, item)
             is Slot.Folder -> null
@@ -49,6 +50,15 @@ object Actions {
     }
 
     const val CHROME = "com.android.chrome"
+
+    /** Jono's widget apps can offer their widget's pop-up panel to open directly. */
+    const val ACTION_PANEL = "com.jono.widgets.PANEL"
+
+    /** The app's widget panel, if it offers one (e.g. Repos), instead of opening the app. */
+    fun panelIntent(ctx: Context, pkg: String): Intent? {
+        val i = Intent(ACTION_PANEL).setPackage(pkg)
+        return if (ctx.packageManager.resolveActivity(i, 0) != null) i else null
+    }
 
     /** A link opened its chosen way: its app, a Chrome tab, or Chrome. */
     fun linkIntent(ctx: Context, l: Slot.Link): Intent? {
