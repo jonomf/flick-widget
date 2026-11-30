@@ -974,7 +974,7 @@ class FlickView(
             lastRingShown = ringVisible
             post { listener.onRingShown(ringVisible) }
         }
-        c.drawColor(Color.argb(if (ringVisible) 190 else if (mode == Mode.GESTURE) 60 else 18, 0, 0, 0))
+        c.drawColor(Color.argb(if (ringVisible) 228 else if (mode == Mode.GESTURE) 80 else 18, 0, 0, 0))
 
         carry?.let { item ->
             // The app being placed: above the ring, or under the finger while drawing.
