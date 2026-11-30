@@ -233,7 +233,7 @@ class MainActivity : Activity() {
         col.addView(ringDelayButton)
         outerButton = Button(this).apply {
             setOnClickListener {
-                Store.setOuterRings(this@MainActivity, (Store.outerRings(this@MainActivity) + 1) % 3)
+                Store.setOuterRings(this@MainActivity, if (Store.outerRings(this@MainActivity) > 0) 0 else 1)
                 showSettings()
             }
         }
@@ -544,7 +544,7 @@ class MainActivity : Activity() {
         val rd = Store.ringDelayMs(this)
         ringDelayButton.text = if (rd == 0L) "After tapping the widget: wait for a flick (ring never shows by itself)"
         else "After tapping the widget: show the ring after $rd ms (tap to change)"
-        outerButton.text = "Tapped-open ring: " + listOf("just the 8", "+ a ring of what's inside them", "+ two rings, two levels deep")[Store.outerRings(this)] + " (tap to change)"
+        outerButton.text = "Tapped-open ring: " + (if (Store.outerRings(this) > 0) "show what's deeper around it" else "just the 8") + " (tap to change)"
         dotButton.text = "Empty spots: ${Store.DOT_NAMES[Store.dotStyle(this)]} (tap to change)"
     }
 

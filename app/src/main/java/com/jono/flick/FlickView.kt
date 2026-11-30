@@ -748,51 +748,75 @@ class FlickView(
     // ring out. A faint line separates the rings. Tap something out there to open it (a folder
     // opens as the 8-ring, in place) or tap the empty part of a slice to open that folder.
 
-    private val outerLevels = if (assign) 0 else Store.outerRings(context).coerceIn(0, 2)
+    /** 0 = just the 8; otherwise every deeper layer is shown around them (setting). */
+    private val outerLevels = if (assign) 0 else Store.outerRings(context).coerceIn(0, 1)
     private var outerDown: OuterItem? = null
 
-    /** Something drawn in an outer ring: its slot (or null for a slice's empty part) and place. */
+    /** Something drawn in an outer layer: its slot (or null for a slice's empty part) and place. */
     private class OuterItem(
         val level: Int, val a0: Float, val a1: Float, val slot: Slot?, val path: List<Int>,
         val x: Float, val y: Float, val size: Float,
     )
 
+    /** Deepest layer to draw for the open ring (2 = the first outer layer), capped at 7. */
+    private fun deepest(f: Slot.Folder): Int {
+        fun depth(x: Slot.Folder, d: Int): Int =
+            if (d >= 7) d else x.slots.filterIsInstance<Slot.Folder>().maxOfOrNull { depth(it, d + 1) } ?: d
+        return max(2, depth(f, 1) + 1).coerceAtMost(7)
+    }
+
+    /** Layer radii: 2 = small icons, 3 = tiny icons, 4+ = dots, each closer together. */
     private fun ringRadius(level: Int): Float {
         val base = ringR + bubbleR + dp(26f)
-        val r = if (level <= 2) base else base + dp(36f) * (level - 2)
+        val r = when {
+            level <= 2 -> base
+            level == 3 -> base + dp(28f)
+            else -> base + dp(28f) + dp(12f) * (level - 3)
+        }
         return r * outerScale()
     }
 
-    /** Shrinks the outer rings to fit narrow screens (the inner ring keeps its size). */
+    private var lastDeepest = 2
+
+    /** Shrinks the outer layers to fit narrow screens (the inner ring keeps its size). */
     private fun outerScale(): Float {
         val w = width.toFloat().takeIf { it > 0 } ?: resources.displayMetrics.widthPixels.toFloat()
-        val need = ringR + bubbleR + dp(26f) + dp(36f) * (outerLevels - 1) + dp(14f)
-        return min(1f, (w / 2f - dp(4f)) / need)
+        val level = lastDeepest
+        val unscaled = ringR + bubbleR + dp(26f) + (if (level >= 3) dp(28f) else 0f) +
+            (if (level >= 4) dp(12f) * (level - 3) else 0f) + dp(12f)
+        return min(1f, (w / 2f - dp(4f)) / unscaled)
     }
 
-    private fun outerExtent() = ringRadius(1 + outerLevels) + dp(12f)
+    private fun outerExtent(): Float {
+        lastDeepest = deepest(ringFolder)
+        return ringRadius(lastDeepest) + dp(10f)
+    }
 
-    private fun maxIcon(level: Int) = if (level == 2) dp(24f) else dp(16f)
+    private fun maxIcon(level: Int) = when (level) {
+        2 -> dp(22f)
+        3 -> dp(12f)
+        else -> 0f // dots
+    }
 
-    /** How much room a subtree needs: the number of things it shows out to the last ring. */
-    private fun weight(s: Slot, levelsLeft: Int): Int =
-        if (s is Slot.Folder && levelsLeft > 0) max(1, s.slots.filterNotNull().sumOf { weight(it, levelsLeft - 1) }) else 1
+    /** Room a slot needs in its slice: how many things it holds one layer further out. */
+    private fun weight(s: Slot): Int = if (s is Slot.Folder) max(1, s.slots.count { it != null }) else 1
 
     private fun outerLayout(f: Slot.Folder, o: Recognizer.Pt): List<OuterItem> {
         val out = mutableListOf<OuterItem>()
-        val last = 1 + outerLevels
+        lastDeepest = deepest(f)
+        val last = lastDeepest
         fun children(parent: Slot.Folder, path: List<Int>, a0: Float, a1: Float, level: Int) {
             val kids = (0 until Slot.SLOTS).filter { parent.slots[it] != null }
             if (kids.isEmpty()) return
-            val total = kids.sumOf { weight(parent.slots[it]!!, last - level) }.toFloat()
+            val total = kids.sumOf { weight(parent.slots[it]!!) }.toFloat()
             val r = ringRadius(level)
             var a = a0
             for (j in kids) {
                 val s = parent.slots[j]!!
-                val span = (a1 - a0) * weight(s, last - level) / total
+                val span = (a1 - a0) * weight(s) / total
                 val mid = a + span / 2
                 val arc = (Math.toRadians(span.toDouble()) * r).toFloat()
-                val size = min(maxIcon(level), arc * 0.82f)
+                val size = min(maxIcon(level), arc * 0.8f)
                 val rad = Math.toRadians(mid.toDouble())
                 out += OuterItem(
                     level, a, a + span, s, path + j,
@@ -811,78 +835,86 @@ class FlickView(
         return out
     }
 
+    /** How strongly each layer is drawn: dim, and dimmer further out, so the 8 stay the focus. */
+    private fun layerAlpha(level: Int) = when (level) {
+        2 -> 120
+        3 -> 95
+        else -> 80
+    }
+
     private fun drawOuter(c: Canvas, f: Slot.Folder, o: Recognizer.Pt) {
         val items = outerLayout(f, o)
         if (items.none { it.slot != null }) return
-        // Faint lines between the rings, and where the slices meet.
+        // One faint line between the 8 and the outer layers, and where the slices meet.
         val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeWidth = dp(1f)
             color = Color.WHITE
-            alpha = 34
+            alpha = 28
         }
-        val last = 1 + outerLevels
-        for (level in 2..last) c.drawCircle(o.x, o.y, ringRadius(level) - dp(18f) * outerScale(), line)
-        line.alpha = 22
-        val rIn = ringRadius(2) - dp(18f) * outerScale()
-        val rOut = ringRadius(last) + dp(14f)
+        val rIn = ringRadius(2) - dp(16f) * outerScale()
+        c.drawCircle(o.x, o.y, rIn, line)
+        line.alpha = 16
+        val rOut = ringRadius(lastDeepest) + dp(6f)
         for (k in 0 until Slot.SLOTS) {
-            val a = Math.toRadians(k * 45.0 - 22.5)
-            c.drawLine(
-                o.x + (rIn * sin(a)).toFloat(), o.y - (rIn * cos(a)).toFloat(),
-                o.x + (rOut * sin(a)).toFloat(), o.y - (rOut * cos(a)).toFloat(), line,
-            )
+            if (f.slots[k] !is Slot.Folder) continue
+            for (edge in listOf(k * 45.0 - 22.5, k * 45.0 + 22.5)) {
+                val a = Math.toRadians(edge)
+                c.drawLine(
+                    o.x + (rIn * sin(a)).toFloat(), o.y - (rIn * cos(a)).toFloat(),
+                    o.x + (rOut * sin(a)).toFloat(), o.y - (rOut * cos(a)).toFloat(), line,
+                )
+            }
         }
         for (it in items) {
             val s = it.slot ?: continue
-            if (it.size >= dp(8f)) {
-                drawSmall(c, s, it.x - it.size / 2, it.y - it.size / 2, it.size)
+            val alpha = layerAlpha(it.level)
+            if (it.level <= 3 && it.size >= dp(6f)) {
+                drawSmall(c, s, it.x - it.size / 2, it.y - it.size / 2, it.size, alpha, it.level)
             } else {
-                fill.color = if (s is Slot.Folder) context.getColor(R.color.folder_bg) else surface
-                fill.alpha = 220
-                c.drawCircle(it.x, it.y, max(dp(2f), it.size / 2), fill)
+                // Layer 4 and out (or no room): a dot says something's there.
+                fill.color = if (s is Slot.Folder) context.getColor(R.color.folder_bg) else Color.WHITE
+                fill.alpha = alpha
+                c.drawCircle(it.x, it.y, dp(1.6f), fill)
                 fill.alpha = 255
             }
         }
     }
 
-    /** Small icons: the ready-made bitmap scaled down; deeper folders as a plain disc. */
-    private fun drawSmall(c: Canvas, s: Slot, x: Float, y: Float, size: Float) {
-        val b = Icons.ringBitmapAny(s)
-        when {
-            b != null -> {
-                iconRect.set(x, y, x + size, y + size)
-                c.drawBitmap(b, null, iconRect, bitmapPaint)
-            }
-            s is Slot.Folder -> {
-                fill.color = context.getColor(R.color.folder_bg)
-                c.drawCircle(x + size / 2, y + size / 2, size / 2, fill)
-                fill.color = onSurface
-                fill.alpha = 150
-                c.drawCircle(x + size / 2, y + size / 2, size * 0.12f, fill)
-                fill.alpha = 255
-            }
-            else -> Icons.draw(context, c, s, x, y, size)
+    /** Small icons: the ready-made bitmap scaled down, dimmed; folders without one as a disc. */
+    private fun drawSmall(c: Canvas, s: Slot, x: Float, y: Float, size: Float, alpha: Int, level: Int) {
+        val b = Icons.ringBitmapAny(s) ?: Icons.smallBitmap(s)
+        if (b != null) {
+            iconRect.set(x, y, x + size, y + size)
+            bitmapPaint.alpha = alpha
+            c.drawBitmap(b, null, iconRect, bitmapPaint)
+            bitmapPaint.alpha = 255
+            return
         }
+        // Not drawn yet (it's being prepared in the background): a soft disc meanwhile.
+        fill.color = if (s is Slot.Folder) context.getColor(R.color.folder_bg) else surface
+        fill.alpha = alpha
+        c.drawCircle(x + size / 2, y + size / 2, if (level == 2) size / 2 else size / 2.4f, fill)
+        fill.alpha = 255
     }
 
-    /** What's under ([x], [y]) in the outer rings: an item, else the slice (or item) it's inside. */
+    /**
+     * What's under ([x], [y]) in the first outer layer (only that one can be tapped): an item,
+     * else the slice it's in.
+     */
     private fun outerHit(x: Float, y: Float): OuterItem? {
         val d = Recognizer.dist(ringAt, Recognizer.Pt(x, y))
-        val gap = dp(18f) * outerScale()
-        if (d < ringRadius(2) - gap || d > ringRadius(1 + outerLevels) + dp(16f)) return null
-        val a = Recognizer.angle(ringAt, Recognizer.Pt(x, y))
-        fun inside(i: OuterItem) = ((a - i.a0) % 360f + 360f) % 360f < (i.a1 - i.a0)
-        val items = outerLayout(ringFolder, ringAt)
-        // Nearest drawn item within reach first.
+        val band = dp(18f) * outerScale()
+        if (d < ringRadius(2) - band || d > ringRadius(2) + band) return null
+        val p = Recognizer.Pt(x, y)
+        val a = Recognizer.angle(ringAt, p)
+        val items = outerLayout(ringFolder, ringAt).filter { it.level == 2 }
         items.filter { it.slot != null }
-            .minByOrNull { Recognizer.dist(Recognizer.Pt(it.x, it.y), Recognizer.Pt(x, y)) }
-            ?.takeIf { Recognizer.dist(Recognizer.Pt(it.x, it.y), Recognizer.Pt(x, y)) < max(it.size, dp(20f)) }
+            .minByOrNull { Recognizer.dist(Recognizer.Pt(it.x, it.y), p) }
+            ?.takeIf { Recognizer.dist(Recognizer.Pt(it.x, it.y), p) < max(it.size, dp(20f)) }
             ?.let { return it }
-        // Else the deepest thing whose slice it's in, at or inside this ring.
-        val level = if (d > ringRadius(2) + gap && outerLevels >= 2) 3 else 2
-        return items.filter { it.level <= level && inside(it) && (it.slot == null || it.slot is Slot.Folder) }
-            .maxByOrNull { it.path.size }
+        fun inside(i: OuterItem) = ((a - i.a0) % 360f + 360f) % 360f < (i.a1 - i.a0)
+        return items.firstOrNull { it.slot == null && inside(it) }
     }
 
     private fun outerTap(o: OuterItem) {
@@ -918,6 +950,10 @@ class FlickView(
         val px = iconSize.toInt()
         Thread {
             Icons.warmRing(ctx, m, px, extra) { post { invalidate() } }
+            if (outerLevels > 0) {
+                Icons.warmSmall(ctx, m, (px * 0.4f).toInt().coerceAtLeast(24))
+                post { invalidate() }
+            }
         }.apply { priority = Thread.NORM_PRIORITY - 1 }.start()
     }
 

@@ -63,7 +63,26 @@ object Icons {
     }
 
     /** The menu changed (moved, renamed, removed): redraw the bitmaps. */
-    fun clearRing() = ring.clear()
+    fun clearRing() {
+        ring.clear()
+        small.clear()
+    }
+
+    // Tiny icons for the third layer of the outer rings (drawn small, so they're cheap to keep).
+    private val small: MutableMap<Slot, Bitmap> = java.util.Collections.synchronizedMap(java.util.IdentityHashMap())
+
+    fun smallBitmap(s: Slot): Bitmap? = small[s]
+
+    /** Draws the third layer's items (three levels under [root]) at [px], in the background. */
+    fun warmSmall(ctx: Context, root: Slot.Folder, px: Int) {
+        root.slots.filterIsInstance<Slot.Folder>().forEach { a ->
+            a.slots.filterIsInstance<Slot.Folder>().forEach { b ->
+                b.slots.filterNotNull().forEach { s ->
+                    if (!small.containsKey(s) && !ring.containsKey(s)) runCatching { small[s] = bitmap(ctx, s, px) }
+                }
+            }
+        }
+    }
 
     fun clear() {
         drawables.clear()
