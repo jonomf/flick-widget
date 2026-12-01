@@ -249,7 +249,10 @@ class FlickView(
         val m = max(ringR + bubbleR + dp(20f), if (outerLevels > 0) outerExtent() + dp(6f) else 0f)
         val w = width.toFloat().takeIf { it > 0 } ?: resources.displayMetrics.widthPixels.toFloat()
         val h = height.toFloat().takeIf { it > 0 } ?: resources.displayMetrics.heightPixels.toFloat()
-        return Recognizer.Pt(p.x.coerceIn(m, max(m, w - m)), p.y.coerceIn(m + dp(24f), max(m, h - m - dp(24f))))
+        // Keep clear of the Settings strip at the bottom.
+        val nav = rootWindowInsets?.getInsets(android.view.WindowInsets.Type.navigationBars())?.bottom ?: 0
+        val bottom = if (!locked && !assign) dp(64f) + nav else dp(24f)
+        return Recognizer.Pt(p.x.coerceIn(m, max(m, w - m)), p.y.coerceIn(m + dp(24f), max(m, h - m - bottom)))
     }
 
     private val timeout = Runnable { listener.onClose() }
