@@ -49,6 +49,7 @@ class MainActivity : Activity() {
     private lateinit var a11yButton: Button
     private lateinit var dotButton: Button
     private lateinit var outerSwitch: Switch
+    private lateinit var undoReplaceButton: Button
     private lateinit var usageStatus: TextView
     private lateinit var usageButton: Button
 
@@ -99,8 +100,9 @@ class MainActivity : Activity() {
             text = "Reset to the sample menu"
             setOnClickListener {
                 AlertDialog.Builder(this@MainActivity)
-                    .setMessage("Replace your whole menu with the sample one?")
+                    .setMessage("Replace your whole menu with the sample one? (You can undo this.)")
                     .setPositiveButton("Replace") { _, _ ->
+                        Store.snapshot(this@MainActivity)
                         menu = Store.sampleMenu(this@MainActivity)
                         editPath = emptyList()
                         save()
@@ -109,6 +111,44 @@ class MainActivity : Activity() {
                     .show()
             }
         })
+
+        // --- Backup ---
+        col.addView(heading("Backup"))
+        col.addView(body("Save your whole menu (with people's and links' pictures) to a file, e.g. in Drive, and bring it back any time."))
+        col.addView(Button(this).apply {
+            text = "Back up the menu to a file…"
+            setOnClickListener {
+                val name = "flick-menu-" + java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date()) + ".json"
+                val i = Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                    .setType("application/json").putExtra(Intent.EXTRA_TITLE, name)
+                @Suppress("DEPRECATION") startActivityForResult(i, REQ_EXPORT)
+            }
+        })
+        col.addView(Button(this).apply {
+            text = "Share a backup (Drive, email…)"
+            setOnClickListener { shareBackup() }
+        })
+        col.addView(Button(this).apply {
+            text = "Restore the menu from a file…"
+            setOnClickListener {
+                val i = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+                @Suppress("DEPRECATION") startActivityForResult(i, REQ_IMPORT)
+            }
+        })
+        undoReplaceButton = Button(this).apply {
+            text = "Undo the last reset or restore"
+            setOnClickListener {
+                if (Store.undoReplace(this@MainActivity)) {
+                    menu = Store.menu(this@MainActivity)
+                    editPath = emptyList()
+                    Icons.clear()
+                    drawGrid()
+                    WidgetRenderer.renderAll(this@MainActivity)
+                    Toast.makeText(this@MainActivity, "Menu put back", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+        col.addView(undoReplaceButton)
 
         // --- Settings ---
         // --- Touch spot ---
@@ -275,6 +315,7 @@ class MainActivity : Activity() {
         menu = Store.menu(this) // Map apps may have changed it
         drawGrid()
         showSettings()
+        undoReplaceButton.visibility = if (Store.hasSnapshot(this)) View.VISIBLE else View.GONE
         SpotService.sync(this)
         showSpotState()
         val usage = RecentApps.hasAccess(this)
@@ -547,6 +588,51 @@ class MainActivity : Activity() {
         dotButton.text = "Empty spots: ${Store.DOT_NAMES[Store.dotStyle(this)]} (tap to change)"
     }
 
+    private fun shareBackup() {
+        val dir = java.io.File(cacheDir, "backup").apply { mkdirs() }
+        val f = java.io.File(dir, "flick-menu.json")
+        f.writeText(Store.exportJson(this))
+        val uri = BackupProvider.uriFor(this, f.name)
+        startActivity(Intent.createChooser(
+            Intent(Intent.ACTION_SEND).setType("application/json").putExtra(Intent.EXTRA_STREAM, uri)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
+            "Save Flick menu backup",
+        ))
+    }
+
+    @Deprecated("Activity result API without androidx")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        val uri = data?.data
+        if (resultCode != RESULT_OK || uri == null) return
+        when (requestCode) {
+            REQ_EXPORT -> runCatching {
+                contentResolver.openOutputStream(uri, "wt")!!.use { it.write(Store.exportJson(this).toByteArray()) }
+            }.onSuccess { Toast.makeText(this, "Menu backed up", Toast.LENGTH_SHORT).show() }
+                .onFailure { Toast.makeText(this, "Couldn't save: ${it.message}", Toast.LENGTH_LONG).show() }
+            REQ_IMPORT -> {
+                val text = runCatching { contentResolver.openInputStream(uri)!!.use { it.readBytes().decodeToString() } }.getOrNull()
+                AlertDialog.Builder(this)
+                    .setMessage("Replace your menu with the one in this backup? (You can undo this.)")
+                    .setPositiveButton("Restore") { _, _ ->
+                        runCatching { Store.importJson(this, text ?: error("Couldn't read the file")) }
+                            .onSuccess {
+                                menu = it
+                                editPath = emptyList()
+                                Icons.clear()
+                                drawGrid()
+                                WidgetRenderer.renderAll(this)
+                                undoReplaceButton.visibility = View.VISIBLE
+                                Toast.makeText(this, "Menu restored", Toast.LENGTH_SHORT).show()
+                            }
+                            .onFailure { Toast.makeText(this, "That isn't a Flick menu backup", Toast.LENGTH_LONG).show() }
+                    }
+                    .setNegativeButton("Cancel", null)
+                    .show()
+            }
+        }
+    }
+
     /** Links from the clipboard: one → a link, several → a folder of them; then tap where it goes. */
     private fun pasteLinks() {
         val clip = runCatching {
@@ -606,6 +692,8 @@ class MainActivity : Activity() {
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
     companion object {
+        private const val REQ_EXPORT = 41
+        private const val REQ_IMPORT = 42
         const val RELEASES_URL = "https://github.com/jonomf/flick-widget/releases/latest"
     }
 }

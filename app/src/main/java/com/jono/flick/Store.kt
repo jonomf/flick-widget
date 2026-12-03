@@ -23,6 +23,70 @@ object Store {
         prefs(ctx).edit().putString("menu", toJson(root).toString()).apply()
     }
 
+    // ---------------------------------------------------------------- backup
+
+    /** Keeps the current menu aside before something replaces it whole (reset, restore). */
+    fun snapshot(ctx: Context) {
+        prefs(ctx).getString("menu", null)?.let { prefs(ctx).edit().putString("menu_prev", it).apply() }
+    }
+
+    fun hasSnapshot(ctx: Context) = prefs(ctx).contains("menu_prev")
+
+    /** Puts back the menu from before the last reset or restore (and keeps the current one aside). */
+    fun undoReplace(ctx: Context): Boolean {
+        val prev = prefs(ctx).getString("menu_prev", null) ?: return false
+        val cur = prefs(ctx).getString("menu", null)
+        prefs(ctx).edit().putString("menu", prev).apply {
+            if (cur != null) putString("menu_prev", cur) else remove("menu_prev")
+        }.apply()
+        return true
+    }
+
+    /** The whole menu as one file: the menu, plus people's and links' pictures (small PNGs). */
+    fun exportJson(ctx: Context): String {
+        val root = menu(ctx)
+        val photos = JSONObject()
+        fun walk(f: Slot.Folder) {
+            f.slots.forEach { s ->
+                val p = when (s) {
+                    is Slot.Contact -> s.photo
+                    is Slot.Link -> s.photo
+                    is Slot.Folder -> { walk(s); null }
+                    else -> null
+                }
+                if (p != null && !photos.has(p)) {
+                    val file = PickContactActivity.photoFile(ctx, p)
+                    if (file.exists()) photos.put(p, android.util.Base64.encodeToString(file.readBytes(), android.util.Base64.NO_WRAP))
+                }
+            }
+        }
+        walk(root)
+        return JSONObject()
+            .put("flick_menu", 1)
+            .put("saved", System.currentTimeMillis())
+            .put("menu", toJson(root))
+            .put("photos", photos)
+            .toString(2)
+    }
+
+    /** Restores a file from [exportJson]. Throws if it isn't one. Keeps the old menu aside first. */
+    fun importJson(ctx: Context, text: String): Slot.Folder {
+        val o = JSONObject(text)
+        require(o.has("flick_menu") && o.has("menu")) { "Not a Flick menu backup" }
+        val root = folderFrom(o.getJSONObject("menu"))
+        o.optJSONObject("photos")?.let { photos ->
+            for (name in photos.keys()) {
+                if (name.contains('/') || name.contains("..")) continue
+                val f = PickContactActivity.photoFile(ctx, name)
+                f.parentFile?.mkdirs()
+                f.writeBytes(android.util.Base64.decode(photos.getString(name), android.util.Base64.NO_WRAP))
+            }
+        }
+        snapshot(ctx)
+        saveMenu(ctx, root)
+        return root
+    }
+
     fun slotToJson(s: Slot): String = toJson(s).toString()
     fun slotFromJson(json: String): Slot? = runCatching { slotFrom(JSONObject(json)) }.getOrNull()
 

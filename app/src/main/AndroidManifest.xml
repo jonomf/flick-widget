@@ -167,6 +167,13 @@
             </intent-filter>
         </receiver>
 
+        <!-- Shares a menu backup file with the app you pick (Drive, Gmail…). -->
+        <provider
+            android:name=".BackupProvider"
+            android:authorities="com.jono.flick.backup"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+
         <!-- Redraws the widget every ~15 minutes (keeps the 2×1's last-used apps current). -->
         <service
             android:name=".RefreshJob"
