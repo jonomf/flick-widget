@@ -327,6 +327,16 @@ class FlickView(
             }
             MotionEvent.ACTION_UP -> {
                 // Let go on the Settings zone: open settings, ignore whatever the stroke picked.
+                // The rings button (a tap on it, ring open): toggle the deeper layers.
+                val rb = ringsButton()
+                if (rb != null && rb.contains(e.x, e.y) && rb.contains(pressAt.x, pressAt.y)) {
+                    zoneHover = false
+                    removeCallbacks(ticker)
+                    rec = null
+                    mode = Mode.RING
+                    toggleOuter()
+                    return true
+                }
                 val toSettings = zoneHover && inSettingsZone(e.x, e.y)
                 zoneHover = false
                 if (toSettings) {
@@ -773,7 +783,25 @@ class FlickView(
     // opens as the 8-ring, in place) or tap the empty part of a slice to open that folder.
 
     /** 0 = just the 8; otherwise every deeper layer is shown around them (setting). */
-    private val outerLevels = if (assign) 0 else Store.outerRings(context).coerceIn(0, 1)
+    private var outerLevels = if (assign) 0 else Store.outerRings(context).coerceIn(0, 1)
+
+    /** The rings button on the overlay: show or hide the deeper layers (same as the setting). */
+    private fun toggleOuter() {
+        outerLevels = if (outerLevels > 0) 0 else 1
+        Store.setOuterRings(context, outerLevels)
+        buzz(HapticFeedbackConstants.CONFIRM)
+        if (outerLevels > 0) warmIcons()
+        // Re-place the ring (it needs more or less room now).
+        showRing(ringFolder, ringPos[ringPath] ?: ringAt, ringPath)
+    }
+
+    /** The rings button: a circle at the right end of the Settings strip (ring open only). */
+    private fun ringsButton(): RectF? {
+        if (!zoneShown() || mode != Mode.RING || assign) return null
+        val top = zoneTop()
+        val size = dp(56f)
+        return RectF(width - dp(16f) - size, top, width - dp(16f), top + size)
+    }
     private var outerDown: OuterItem? = null
 
     /** Something drawn in an outer layer: its slot (or null for a slice's empty part) and place. */
@@ -1001,13 +1029,35 @@ class FlickView(
 
     private fun zoneShown() = !locked && !assign && (mode == Mode.RING || mode == Mode.DRAG || mode == Mode.GESTURE)
 
-    private fun inSettingsZone(x: Float, y: Float) = zoneShown() && height > 0 && y >= zoneTop()
+    private fun inSettingsZone(x: Float, y: Float) =
+        zoneShown() && height > 0 && y >= zoneTop() && ringsButton()?.contains(x, y) != true
 
     private fun drawSettingsZone(c: Canvas) {
         if (!zoneShown()) return
         val top = zoneTop()
         val bottom = top + dp(56f)
-        val rect = RectF(dp(16f), top, width - dp(16f), bottom)
+        val rb = ringsButton()
+        val rect = RectF(dp(16f), top, (rb?.left?.minus(dp(10f))) ?: (width - dp(16f)), bottom)
+        if (rb != null) {
+            // Concentric rings icon: filled outer ring when the deeper layers are on.
+            val on = outerLevels > 0
+            fill.color = if (on) highlight else surface
+            fill.alpha = if (on) 220 else 70
+            c.drawOval(rb, fill)
+            fill.alpha = 255
+            val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = dp(2f)
+                color = onSurface
+                alpha = if (on) 255 else 160
+            }
+            val cx = rb.centerX()
+            val cy = rb.centerY()
+            c.drawCircle(cx, cy, dp(5f), ink)
+            c.drawCircle(cx, cy, dp(11f), ink)
+            ink.pathEffect = if (on) null else android.graphics.DashPathEffect(floatArrayOf(dp(3f), dp(3f)), 0f)
+            c.drawCircle(cx, cy, dp(17f), ink)
+        }
         fill.color = if (zoneHover) highlight else surface
         fill.alpha = if (zoneHover) 235 else 60
         c.drawRoundRect(rect, dp(28f), dp(28f), fill)
