@@ -827,31 +827,26 @@ class FlickView(
 
     /** Layer radii: 2 = small icons, 3 = tiny icons, 4+ = dots, each closer together. */
     /**
-     * The first outer layer always sits clear of the 8 (their bubbles, highlight and labels);
-     * only the spacing of the layers beyond it shrinks to fit a narrow screen.
+     * Each layer sits just outside the one inside it, no gaps to spare: the first outer layer
+     * just clears the 8 (bubbles at their highlighted size), each further layer just clears the
+     * previous layer's icons (or dots), with a small gap.
      */
-    private fun ringBase() = ringR + bubbleR * 1.2f + dp(42f)
-
     private fun ringRadius(level: Int): Float {
-        val extra = when {
-            level <= 2 -> 0f
-            level == 3 -> dp(26f)
-            else -> dp(26f) + dp(11f) * (level - 3)
+        val gap = dp(3f)
+        var r = ringR + bubbleR * 1.18f // outer edge of the 8
+        var prevHalf = 0f
+        for (l in 2..level) {
+            val half = if (maxIcon(l) > 0f) maxIcon(l) / 2f else dp(1.6f)
+            r += prevHalf + gap + half
+            prevHalf = half
         }
-        return ringBase() + extra * outerScale()
+        return r
     }
 
     private var lastDeepest = 2
 
-    /** How much the gaps beyond the first outer layer shrink to fit the screen's width. */
-    private fun outerScale(): Float {
-        val w = width.toFloat().takeIf { it > 0 } ?: resources.displayMetrics.widthPixels.toFloat()
-        val level = lastDeepest
-        val extra = (if (level >= 3) dp(26f) else 0f) + (if (level >= 4) dp(11f) * (level - 3) else 0f)
-        if (extra <= 0f) return 1f
-        val room = w / 2f - dp(8f) - ringBase()
-        return (room / extra).coerceIn(0.35f, 1f)
-    }
+    /** Layers are packed tightly, so nothing needs shrinking. */
+    private fun outerScale(): Float = 1f
 
     private fun outerExtent(): Float {
         lastDeepest = deepest(ringFolder)
@@ -918,7 +913,7 @@ class FlickView(
             color = Color.WHITE
             alpha = 28
         }
-        val rIn = ringRadius(2) - dp(16f)
+        val rIn = ringRadius(2) - maxIcon(2) / 2f - dp(1.5f)
         c.drawCircle(o.x, o.y, rIn, line)
         line.alpha = 16
         val rOut = ringRadius(lastDeepest) + dp(6f)
@@ -970,8 +965,8 @@ class FlickView(
      */
     private fun outerHit(x: Float, y: Float): OuterItem? {
         val d = Recognizer.dist(ringAt, Recognizer.Pt(x, y))
-        val band = dp(18f)
-        if (d < ringRadius(2) - band || d > ringRadius(2) + band) return null
+        // Only the first outer layer's own band (never reaching into the 8).
+        if (d < ringRadius(2) - maxIcon(2) / 2f - dp(1f) || d > ringRadius(2) + maxIcon(2) / 2f + dp(8f)) return null
         val p = Recognizer.Pt(x, y)
         val a = Recognizer.angle(ringAt, p)
         val items = outerLayout(ringFolder, ringAt).filter { it.level == 2 }
