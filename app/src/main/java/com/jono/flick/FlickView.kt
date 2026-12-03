@@ -296,6 +296,8 @@ class FlickView(
                     undoLastRemove()
                     return true
                 }
+                // A press on the rings button (decided now, before the press becomes a stroke).
+                ringsDown = ringsButton()?.takeIf { it.contains(e.x, e.y) }?.let { RectF(it) }
                 // Ring open by tap: a tap on the outer rings opens or launches what's there.
                 outerDown = if (mode == Mode.RING && outerLevels > 0 && !assign) outerHit(e.x, e.y) else null
                 // Ring open by tap: pressing an item may become a drag to move it.
@@ -328,8 +330,9 @@ class FlickView(
             MotionEvent.ACTION_UP -> {
                 // Let go on the Settings zone: open settings, ignore whatever the stroke picked.
                 // The rings button (a tap on it, ring open): toggle the deeper layers.
-                val rb = ringsButton()
-                if (rb != null && rb.contains(e.x, e.y) && rb.contains(pressAt.x, pressAt.y)) {
+                val rb = ringsDown
+                ringsDown = null
+                if (rb != null && rb.contains(e.x, e.y)) {
                     zoneHover = false
                     removeCallbacks(ticker)
                     rec = null
@@ -795,9 +798,14 @@ class FlickView(
         showRing(ringFolder, ringPos[ringPath] ?: ringAt, ringPath)
     }
 
+    private var ringsDown: RectF? = null
+
     /** The rings button: a circle at the right end of the Settings strip (ring open only). */
     private fun ringsButton(): RectF? {
-        if (!zoneShown() || mode != Mode.RING || assign) return null
+        // Shown with the ring open, and kept while a touch that started from the ring is down
+        // (pressing it turns the ring into a stroke, which must not hide it).
+        val ringUp = mode == Mode.RING || (mode == Mode.GESTURE && gestureFrom == Mode.RING)
+        if (!zoneShown() || !ringUp || assign) return null
         val top = zoneTop()
         val size = dp(56f)
         return RectF(width - dp(16f) - size, top, width - dp(16f), top + size)
