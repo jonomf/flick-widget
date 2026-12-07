@@ -80,7 +80,24 @@ object WidgetRenderer {
     /** True while the flick ring is open over the widget: the widget is drawn blank. */
     private var blank = false
 
-    private val worker = java.util.concurrent.Executors.newSingleThreadExecutor()
+    private val worker = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+        Thread(r, WORKER).apply { priority = Thread.NORM_PRIORITY - 1 }
+    }
+    private const val WORKER = "flick-widget"
+
+    /**
+     * Redraws every Flick widget. Always done on a background thread: drawing every icon and
+     * asking Android for recent apps can take a second on an older phone, and doing that on the
+     * main thread is what makes Android say "Flick isn't responding".
+     */
+    fun renderAll(ctx: Context) {
+        if (Thread.currentThread().name == WORKER) {
+            renderNow(ctx)
+        } else {
+            val app = ctx.applicationContext
+            worker.execute { runCatching { renderNow(app) } }
+        }
+    }
 
     /** The last full drawing, re-sent as-is when the buttons come back (nothing to rebuild). */
     private var lastFull: RemoteViews? = null
@@ -123,7 +140,7 @@ object WidgetRenderer {
     }))
 
     @Synchronized
-    fun renderAll(ctx: Context) {
+    private fun renderNow(ctx: Context) {
         val mgr = AppWidgetManager.getInstance(ctx)
         val ids = mgr.getAppWidgetIds(ComponentName(ctx, FlickWidget::class.java))
         if (ids.isEmpty()) return

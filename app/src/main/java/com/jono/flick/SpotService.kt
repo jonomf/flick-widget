@@ -91,6 +91,8 @@ class SpotService : Service(), FlickView.Listener {
     override fun onDestroy() {
         if (instance === this) instance = null
         main.removeCallbacksAndMessages(null)
+        watcher.removeCallbacksAndMessages(null)
+        watcherThread.quitSafely()
         runCatching { unregisterReceiver(screen) }
         closeLayer()
         spot?.let { runCatching { wm.removeView(it) } }
@@ -334,42 +336,53 @@ class SpotService : Service(), FlickView.Listener {
         val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
         packageManager.queryIntentActivities(home, 0).map { it.activityInfo.packageName }.toSet()
     }
-    private var foreground: String? = null
+    @Volatile private var foreground: String? = null
 
     /**
-     * With "only on the home screen": works out which app is in front about twice a second.
+     * With "only on the home screen": works out which app is in front, on a background thread
+     * (never the main one), about once every 0.7 s.
      *
-     * Rather than following a running tally (which drifted: a missed event left the spot showing
-     * in an app, or hidden on the home screen), each check replays the last few minutes of
-     * Android's activity events: an activity is in front from its "resumed" until its "paused",
-     * and the most recently resumed one still in front is the answer. The lock screen hides it.
-     * With the accessibility option on, Android tells us directly instead (no checking).
+     * Each check only reads the activity events since the previous check (cheap). Every 30 s it
+     * instead replays the last 10 minutes from scratch, so a missed event can't leave the spot in
+     * the wrong state for long. (Replaying 10 minutes on every check, as before, made Android
+     * read its usage records from storage twice a second — heavy enough to slow the whole phone.)
+     * With the accessibility option on, Android tells us directly instead (no checking at all).
      */
+    private val watcherThread = android.os.HandlerThread("flick-home").apply { start() }
+    private val watcher = Handler(watcherThread.looper)
+    private val inFront = LinkedHashMap<String, Long>() // "pkg/class" → when it resumed
+    private var lastQuery = 0L
+    private var lastFull = 0L
+
     private val homeWatch = object : Runnable {
         override fun run() {
-            if (!Store.spotHomeOnly(this@SpotService)) {
-                setHome(true)
-                return
-            }
-            if (FlickAccessibility.running) return // it reports changes itself
-            if (!RecentApps.hasAccess(this@SpotService)) {
-                setHome(true)
+            if (!Store.spotHomeOnly(this@SpotService) || FlickAccessibility.running ||
+                !RecentApps.hasAccess(this@SpotService)
+            ) {
+                if (!FlickAccessibility.running) main.post { setHome(true) }
                 return
             }
             runCatching { currentApp() }.getOrNull()?.let { foreground = it }
             val km = getSystemService(android.app.KeyguardManager::class.java)
-            setHome(!km.isKeyguardLocked && isHome(foreground))
-            main.postDelayed(this, 450)
+            val home = !km.isKeyguardLocked && isHome(foreground)
+            main.post { setHome(home) }
+            watcher.postDelayed(this, 700)
         }
     }
 
-    /** The app in front, from the last 10 minutes of events; null if it can't tell. */
+    /** The app in front (runs on the watcher thread). Null if it can't tell. */
     private fun currentApp(): String? {
         val usm = getSystemService(UsageStatsManager::class.java)
         val now = System.currentTimeMillis()
-        val ev = usm.queryEvents(now - 10 * 60_000L, now + 1000)
+        val full = now - lastFull > 30_000 || lastQuery == 0L
+        if (full) {
+            inFront.clear()
+            lastFull = now
+        }
+        val from = if (full) now - 10 * 60_000L else lastQuery
+        val ev = usm.queryEvents(from, now + 1000)
+        lastQuery = now
         val e = UsageEvents.Event()
-        val inFront = LinkedHashMap<String, Long>() // "pkg/class" → when it resumed
         while (ev.hasNextEvent()) {
             ev.getNextEvent(e)
             val key = e.packageName + "/" + e.className
@@ -399,9 +412,9 @@ class SpotService : Service(), FlickView.Listener {
     }
 
     private fun startHomeWatch() {
-        main.removeCallbacks(homeWatch)
+        watcher.removeCallbacks(homeWatch)
         val pm = getSystemService(PowerManager::class.java)
-        if (pm.isInteractive) main.post(homeWatch)
+        if (pm.isInteractive) watcher.post(homeWatch)
     }
 
     private val screen = object : BroadcastReceiver() {
@@ -415,7 +428,7 @@ class SpotService : Service(), FlickView.Listener {
                 }
                 // Just unlocked: the pad right after (the other lock screen setting).
                 Intent.ACTION_USER_PRESENT -> if (Store.lockMode(c) == Store.LOCK_UNLOCK_FIRST) openPad()
-                else -> main.removeCallbacks(homeWatch)
+                else -> watcher.removeCallbacks(homeWatch)
             }
         }
     }
