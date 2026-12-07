@@ -40,6 +40,7 @@ class MainActivity : Activity() {
     private lateinit var updaterButton: Button
     private lateinit var dwellButton: Button
     private lateinit var ringDelayButton: Button
+    private lateinit var ringStayButton: Button
     private lateinit var spotSwitch: Switch
     private lateinit var spotStatus: TextView
     private lateinit var spotSizeButton: Button
@@ -271,6 +272,14 @@ class MainActivity : Activity() {
         col.addView(dwellButton)
         ringDelayButton = Button(this).apply { setOnClickListener { cycleRingDelay() } }
         col.addView(ringDelayButton)
+        ringStayButton = Button(this).apply {
+            setOnClickListener {
+                val steps = Store.RING_STAY
+                Store.setRingStayMs(this@MainActivity, steps[(steps.indexOf(Store.ringStayMs(this@MainActivity)) + 1) % steps.size])
+                showSettings()
+            }
+        }
+        col.addView(ringStayButton)
         outerSwitch = Switch(this).apply {
             text = "Show deeper layers around a tapped-open ring"
             isChecked = Store.outerRings(this@MainActivity) > 0
@@ -582,6 +591,9 @@ class MainActivity : Activity() {
 
     private fun showSettings() {
         dwellButton.text = "Hold to show the menu: ${Store.dwellMs(this)} ms (tap to change)"
+        val stay = Store.ringStayMs(this)
+        ringStayButton.text = "An open ring closes by itself: " +
+            (if (stay == 0L) "never (tap outside to close)" else "after ${stay / 1000} s untouched") + " (tap to change)"
         val rd = Store.ringDelayMs(this)
         ringDelayButton.text = if (rd == 0L) "After tapping the widget: wait for a flick (ring never shows by itself)"
         else "After tapping the widget: show the ring after $rd ms (tap to change)"

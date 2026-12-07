@@ -236,6 +236,11 @@ object Store {
     fun outerRings(ctx: Context): Int = prefs(ctx).getInt("outer_rings", 1)
     fun setOuterRings(ctx: Context, v: Int) = prefs(ctx).edit().putInt("outer_rings", v).apply()
 
+    /** How long an open ring (tapped open, or after unlocking) stays up untouched; 0 = until closed. */
+    val RING_STAY = listOf(5_000L, 10_000L, 20_000L, 30_000L, 60_000L, 0L)
+    fun ringStayMs(ctx: Context): Long = prefs(ctx).getLong("ring_stay", 10_000L)
+    fun setRingStayMs(ctx: Context, v: Long) = prefs(ctx).edit().putLong("ring_stay", v).apply()
+
     fun haptics(ctx: Context): Boolean = prefs(ctx).getBoolean("haptics", true)
     fun setHaptics(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean("haptics", v).apply()
 

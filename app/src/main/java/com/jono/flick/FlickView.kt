@@ -242,7 +242,9 @@ class FlickView(
         mode = Mode.RING
         rec = null
         invalidate()
-        scheduleTimeout(10_000)
+        // Stays up as long as the setting says (never closes by itself when that's "never").
+        val stay = Store.ringStayMs(context)
+        if (stay > 0) scheduleTimeout(stay) else removeCallbacks(timeout)
     }
 
     private fun clamp(p: Recognizer.Pt): Recognizer.Pt {
