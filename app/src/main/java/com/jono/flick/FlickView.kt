@@ -920,7 +920,7 @@ class FlickView(
         line.alpha = 16
         val rOut = ringRadius(lastDeepest) + dp(6f)
         for (k in 0 until Slot.SLOTS) {
-            if (f.slots[k] !is Slot.Folder) continue
+            if (f === root || f.slots[k] !is Slot.Folder) continue // top level: drawSpokes does these
             for (edge in listOf(k * 45.0 - 22.5, k * 45.0 + 22.5)) {
                 val a = Math.toRadians(edge)
                 c.drawLine(
@@ -1197,6 +1197,26 @@ class FlickView(
 
     private val hubIcon = context.getDrawable(R.drawable.ic_hub)
 
+    private fun drawSpokes(c: Canvas, o: Recognizer.Pt) {
+        val outerOn = outerLevels > 0 && mode != Mode.GESTURE &&
+            root.slots.any { it is Slot.Folder && it.slots.any { s -> s != null } }
+        val rOut = if (outerOn) ringRadius(lastDeepest) + dp(6f) else ringR + bubbleR * 1.2f
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = dp(1f)
+            strokeCap = Paint.Cap.ROUND
+            color = Color.WHITE
+            alpha = 30
+        }
+        val r0 = dp(6f)
+        for (k in 0 until Slot.SLOTS) {
+            val a = Math.toRadians(k * 45.0 - 22.5)
+            val sx = sin(a).toFloat()
+            val cy = cos(a).toFloat()
+            c.drawLine(o.x + r0 * sx, o.y - r0 * cy, o.x + rOut * sx, o.y - rOut * cy, p)
+        }
+    }
+
     private fun drawHubLabel(c: Canvas, f: Slot.Folder, o: Recognizer.Pt, nested: Boolean) {
         fill.color = surface
         c.drawCircle(o.x, o.y, hubR, fill)
@@ -1208,10 +1228,9 @@ class FlickView(
     private fun drawRing(c: Canvas, f: Slot.Folder, o: Recognizer.Pt, hover: Int, nested: Boolean, skip: Int = -1) {
         // Hub: the Flick symbol at the top level; inside a folder, its name ("‹" = tap to go up).
         if (f === root) {
-            hubIcon?.let {
-                it.setBounds((o.x - hubR).toInt(), (o.y - hubR).toInt(), (o.x + hubR).toInt(), (o.y + hubR).toInt())
-                it.draw(c)
-            }
+            // Top level: no button in the middle, just faint spokes from the centre out between
+            // the 8 slices, through the outer layers when they're showing.
+            drawSpokes(c, o)
         } else {
             drawHubLabel(c, f, o, nested)
         }
