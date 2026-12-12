@@ -41,8 +41,17 @@ object WidgetSpot {
         }
         val dm = ctx.resources.displayMetrics
         if (cx < 0 || cy < 0 || cx > dm.widthPixels || cy > dm.heightPixels) return
-        ctx.getSharedPreferences("flick", Context.MODE_PRIVATE).edit()
-            .putFloat("hub_x", cx).putFloat("hub_y", cy).putFloat("hub_size", sizePx).apply()
+        // One odd reading (e.g. a tap while the home screen is still zooming back in after an
+        // app) mustn't move the spot: it moves only when two taps in a row agree, or the first time.
+        val p = ctx.getSharedPreferences("flick", Context.MODE_PRIVATE)
+        val known = p.contains("hub_x")
+        val agrees = p.contains("cand_x") &&
+            kotlin.math.hypot(p.getFloat("cand_x", 0f) - cx, p.getFloat("cand_y", 0f) - cy) < 8 * d &&
+            kotlin.math.abs(p.getFloat("cand_size", 0f) - sizePx) < 6 * d
+        val same = known && kotlin.math.hypot(p.getFloat("hub_x", 0f) - cx, p.getFloat("hub_y", 0f) - cy) < 8 * d
+        p.edit().putFloat("cand_x", cx).putFloat("cand_y", cy).putFloat("cand_size", sizePx).apply()
+        if (known && !agrees && !same) return
+        p.edit().putFloat("hub_x", cx).putFloat("hub_y", cy).putFloat("hub_size", sizePx).apply()
         if (Store.spotAuto(ctx)) snap(ctx)
     }
 

@@ -51,6 +51,16 @@ class SpotService : Service(), FlickView.Listener {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    /**
+     * Turning the phone (e.g. a landscape video) squeezed the spot up to fit the short screen,
+     * and it stayed there after turning back. Now it's put back at its saved place every time
+     * the screen changes.
+     */
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (Store.spotOn(this) && spot != null) main.post { showSpot() }
+    }
+
     override fun onCreate() {
         super.onCreate()
         instance = this
@@ -106,7 +116,10 @@ class SpotService : Service(), FlickView.Listener {
 
     private fun showSpot() {
         val size = dp(Store.spotSizeDp(this).toFloat()).toInt()
-        val dm = resources.displayMetrics
+        // The whole screen as it is right now (status and navigation bars included, this
+        // orientation). Used only to keep the spot on screen; the saved place is never changed.
+        val screen = wm.currentWindowMetrics.bounds
+        val dm = object { val widthPixels = screen.width(); val heightPixels = screen.height() }
         val x = Store.spotX(this).takeIf { it >= 0 } ?: (dm.widthPixels - size - dp(16f).toInt())
         val y = Store.spotY(this).takeIf { it >= 0 } ?: (dm.heightPixels - size - dp(120f).toInt())
         val p = (spotParams ?: WindowManager.LayoutParams(
