@@ -2,6 +2,8 @@
 
 An Android home-screen widget that opens a gestural radial menu (marking menu, like Maya's).
 
+<img src="docs/flick-menu.png" alt="Flick's radial menu: folders like AI, Browse, People, Ride, Log, Media, Work and Time around the centre, with their apps on the outer ring" width="420">
+
 - Tap the widget, then **flick**: each straight stroke picks the item in that direction. A sharp
   turn after pointing at a folder goes into it, so one zigzag can go several levels deep. Only the
   trail and the item you're pointing at are drawn.
