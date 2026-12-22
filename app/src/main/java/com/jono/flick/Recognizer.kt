@@ -141,7 +141,7 @@ class Recognizer(private val root: Slot.Folder, private val g: Geometry, startSh
         var s = hovered
         val names = mutableListOf<String>()
         if (shown || hover < 0) return s to names
-        while (s is Slot.Folder) {
+        while (s is Slot.Folder && s.answer == null) {
             names += s.name
             s = s.slots[hover]
         }
@@ -157,6 +157,8 @@ class Recognizer(private val root: Slot.Folder, private val g: Geometry, startSh
             var f: Slot.Folder = s
             var p = path + hover
             while (true) {
+                // An answer stops a straight flick: it's picked, and its ring (the apps) comes next.
+                if (f.answer != null) return Result.Open(f, cur, p)
                 val np = p + hover
                 when (val n = f.slots[hover]) {
                     is Slot.Folder -> { f = n; p = np }

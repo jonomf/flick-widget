@@ -241,6 +241,15 @@ object Store {
     fun ringStayMs(ctx: Context): Long = prefs(ctx).getLong("ring_stay", 10_000L)
     fun setRingStayMs(ctx: Context, v: Long) = prefs(ctx).edit().putLong("ring_stay", v).apply()
 
+    /** Ask "what are you doing?" (Now's ring) before the apps, when Now has sent one. */
+    fun askDoing(ctx: Context): Boolean = prefs(ctx).getBoolean("ask_doing", true)
+    fun setAskDoing(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean("ask_doing", v).apply()
+
+    /** Now's last ring (JSON, as sent), or null if none ever came. */
+    fun nowRing(ctx: Context): String? = prefs(ctx).getString("now_ring", null)
+    fun setNowRing(ctx: Context, json: String?) =
+        prefs(ctx).edit().apply { if (json == null) remove("now_ring") else putString("now_ring", json) }.apply()
+
     fun haptics(ctx: Context): Boolean = prefs(ctx).getBoolean("haptics", true)
     fun setHaptics(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean("haptics", v).apply()
 

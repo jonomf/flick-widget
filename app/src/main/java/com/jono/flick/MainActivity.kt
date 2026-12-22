@@ -263,6 +263,12 @@ class MainActivity : Activity() {
             setPadding(0, dp(6), 0, dp(6))
         })
         col.addView(Switch(this).apply {
+            text = "Ask what I'm doing first (with the Now app: that ring, then your apps)"
+            isChecked = Store.askDoing(this@MainActivity)
+            setOnCheckedChangeListener { _, on -> Store.setAskDoing(this@MainActivity, on) }
+            setPadding(0, dp(6), 0, dp(6))
+        })
+        col.addView(Switch(this).apply {
             text = "Vibrate on each direction and folder"
             isChecked = Store.haptics(this@MainActivity)
             setOnCheckedChangeListener { _, on -> Store.setHaptics(this@MainActivity, on) }

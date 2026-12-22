@@ -14,7 +14,17 @@
     <uses-permission android:name="android.permission.CALL_PHONE" />
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
 
+    <!-- Now (com.jono.nowwidget) sends its "what are you doing?" ring with this: granted only to apps
+         signed with Now's certificate (pinned in res/values/now.xml). -->
+    <permission
+        android:name="com.jono.flick.permission.RING"
+        android:knownCerts="@array/now_certs"
+        android:label="Send Flick the doing ring"
+        android:protectionLevel="signature|knownSigner" />
+
     <queries>
+        <!-- Now: its ring comes first when it's installed. -->
+        <package android:name="com.jono.nowwidget" />
         <!-- Lists your apps (with launcher icons) for the menu editor, and opens them. -->
         <intent>
             <action android:name="android.intent.action.MAIN" />
@@ -135,6 +145,16 @@
             </intent-filter>
             <meta-data android:name="com.jono.widgets.repo" android:value="jonomf/flick-widget" />
             <meta-data android:name="com.jono.widgets.asset" android:value="flick-widget.apk" />
+        </receiver>
+
+        <!-- Now's ring (see NowLink.kt). -->
+        <receiver
+            android:name=".RingReceiver"
+            android:exported="true"
+            android:permission="com.jono.flick.permission.RING">
+            <intent-filter>
+                <action android:name="com.jono.flick.action.RING" />
+            </intent-filter>
         </receiver>
 
         <!-- Optional: exact "only on the home screen" for the touch spot (which app is in front). -->

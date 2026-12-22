@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Now (com.jono.nowwidget)'s signing certificate, SHA-256: only an app signed with it may send Flick its ring. -->
+    <string-array name="now_certs" translatable="false">
+        <item>4C87AE7C4427F5906EAC2B5C025C9F704CBA56BB0FBBE02E98817912DC2590B8</item>
+    </string-array>
+</resources>

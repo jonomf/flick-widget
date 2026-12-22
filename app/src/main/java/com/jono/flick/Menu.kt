@@ -48,7 +48,17 @@ sealed class Slot {
 
 
 
-    class Folder(var name: String, val slots: MutableList<Slot?> = MutableList(SLOTS) { null }) : Slot() {
+    /**
+     * [answer] and [glyph] are only for the "what are you doing?" rings (built from Now's ring, never
+     * saved): an answer folder is an answer in its own right, and its slots are the app ring, so a
+     * flick can go straight on from the answer into an app. [glyph] is drawn in its bubble.
+     */
+    class Folder(
+        var name: String,
+        val slots: MutableList<Slot?> = MutableList(SLOTS) { null },
+        val answer: Doing.Answer? = null,
+        val glyph: String? = null,
+    ) : Slot() {
         override val label: String get() = name
     }
 

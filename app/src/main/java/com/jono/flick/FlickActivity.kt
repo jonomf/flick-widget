@@ -50,12 +50,25 @@ class FlickActivity : Activity(), FlickView.Listener {
     private var lockPad = false
 
     private fun start(i: Intent) {
+        if (::view.isInitialized) view.idle() // the old view's timers must not close the new one
         lockPad = i.getBooleanExtra(EXTRA_LOCK, false)
         assignApp = i.getStringExtra(EXTRA_ASSIGN_SLOT)?.let { Store.slotFromJson(it) }
             ?: i.getStringExtra(EXTRA_ASSIGN_PKG)?.let { Slot.App(it, i.getStringExtra(EXTRA_ASSIGN_LABEL) ?: it) }
+        val feel = i.getBooleanExtra(EXTRA_FEEL, false)
+        val pathIn = i.getIntArrayExtra(EXTRA_PATH)
+        val front = !feel && assignApp == null && pathIn == null && !i.hasExtra(EXTRA_EMPTY)
+        // "What are you doing?" first: from Now's last ring (cached; never wait for Now).
+        val ring = if (front && Store.askDoing(this)) Doing.parse(Store.nowRing(this)) else null
         view = FlickView(this, Store.menu(this), this, assign = assignApp != null).apply {
             carry = assignApp
             locked = lockPad
+            overLock = lockPad && getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked
+            useDoing(ring)
+        }
+        if (front && Store.askDoing(this)) {
+            NowLink.requestRing(this) // a fresh one, in the background
+            val v0 = view
+            NowLink.onRing = { r -> if (view === v0) v0.updateDoing(r) }
         }
         view.warmIcons() // icon bitmaps in the background, ready before the ring shows
         root = FrameLayout(this).apply { addView(view, FrameLayout.LayoutParams(-1, -1)) }
@@ -75,6 +88,14 @@ class FlickActivity : Activity(), FlickView.Listener {
             v.getLocationOnScreen(loc)
             val at = Recognizer.Pt(sx - loc[0], sy - loc[1])
             when {
+                // Over an app just opened: the faces, where the rings were.
+                feel -> {
+                    v.openFeel(
+                        Recognizer.Pt(i.getFloatExtra(EXTRA_FEEL_X, v.width / 2f), i.getFloatExtra(EXTRA_FEEL_Y, v.height / 2f)),
+                        i.getStringExtra(EXTRA_FEEL_NAME),
+                    )
+                    v.reveal()
+                }
                 // An empty dot on the widget: offer to put an app there (if it's still empty).
                 empty != null && Store.menu(this).at(empty.dropLast(1))?.slots?.getOrNull(empty.last()) == null ->
                     onEmptySpot(empty)
@@ -150,11 +171,19 @@ class FlickActivity : Activity(), FlickView.Listener {
         val opts = ActivityOptions.makeScaleUpAnimation(view, x.toInt(), y.toInt(), 1, 1)
         // Clear the trail now: a slow-starting app can leave this window on screen a while.
         view.visibility = View.INVISIBLE
+        val feel = view.wantsFeel && !lockPad
+        val at = view.ringAnchor
         val ok = Actions.run(this, app, opts.toBundle())
         if (ok) Store.addNode(this, app)
         if (ok && app is Slot.App) {
             Store.addRecent(this, app.pkg, app.label, route.joinToString(" › "))
             WidgetRenderer.renderAll(this)
+        }
+        if (ok && feel) {
+            // Answered what you're doing: "how is it?" comes up over the app, for a few seconds.
+            feelPending = true
+            runCatching { startActivity(feelIntent(this, at, app.label)) }.onFailure { feelPending = false }
+            if (feelPending) return
         }
         finish()
         @Suppress("DEPRECATION")
@@ -288,6 +317,17 @@ class FlickActivity : Activity(), FlickView.Listener {
         return true
     }
 
+    /** Sends an answer (or a feeling) to Now. */
+    override fun onAnswer(a: Doing.Answer, at: Long) = NowLink.send(this, a, at)
+
+    /** The faces were asked for over the app just opened: don't close when that app covers us. */
+    private var feelPending = false
+
+    override fun onResume() {
+        super.onResume()
+        feelPending = false
+    }
+
     override fun onBackPressed() {
         onClose()
     }
@@ -319,6 +359,7 @@ class FlickActivity : Activity(), FlickView.Listener {
     }
 
     override fun onDestroy() {
+        NowLink.onRing = null
         WidgetRenderer.setBlank(this, false)
         SpotService.cover(false) // never leave the spot hidden
         super.onDestroy()
@@ -332,13 +373,22 @@ class FlickActivity : Activity(), FlickView.Listener {
         super.onStop()
         SpotService.cover(false)
         if (!picking) WidgetRenderer.setBlank(this, false)
-        if (!isFinishing && !picking) finish()
+        if (!isFinishing && !picking && !feelPending) finish()
     }
 
     companion object {
         const val EXTRA_PATH = "path"
         private const val EXTRA_EMPTY = "empty"
         private const val EXTRA_LOCK = "lock"
+        private const val EXTRA_FEEL = "feel"
+        private const val EXTRA_FEEL_X = "feel_x"
+        private const val EXTRA_FEEL_Y = "feel_y"
+        private const val EXTRA_FEEL_NAME = "feel_name"
+
+        /** The faces by themselves at [at] (view coordinates), over [opened] just opened. */
+        fun feelIntent(ctx: Context, at: Recognizer.Pt, opened: String): Intent =
+            intent(ctx).putExtra(EXTRA_FEEL, true).putExtra(EXTRA_FEEL_X, at.x).putExtra(EXTRA_FEEL_Y, at.y)
+                .putExtra(EXTRA_FEEL_NAME, opened)
 
         /** The Flick pad with the lock screen (the lock screen setting). */
         fun lockIntent(ctx: Context): Intent = intent(ctx).putExtra(EXTRA_LOCK, true)
