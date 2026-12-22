@@ -15,6 +15,8 @@ object Doing {
     const val EXTRA_RING = "ring"
     /** Flick → Now: please push a fresh ring. */
     const val ACTION_RING_REQUEST = "com.jono.nowwidget.action.RING_REQUEST"
+    /** Flick → Now: open the note entry (an activity, started while Flick is in front). */
+    const val ACTION_NOTE = "com.jono.nowwidget.action.NOTE"
     /** Flick → Now: the answer. */
     const val ACTION_DOING = "com.jono.nowwidget.action.DOING"
 

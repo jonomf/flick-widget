@@ -25,6 +25,9 @@
     <queries>
         <!-- Now: its ring comes first when it's installed. -->
         <package android:name="com.jono.nowwidget" />
+        <intent>
+            <action android:name="com.jono.nowwidget.action.NOTE" />
+        </intent>
         <!-- Lists your apps (with launcher icons) for the menu editor, and opens them. -->
         <intent>
             <action android:name="android.intent.action.MAIN" />

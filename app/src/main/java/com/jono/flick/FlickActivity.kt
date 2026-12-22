@@ -318,7 +318,9 @@ class FlickActivity : Activity(), FlickView.Listener {
     }
 
     /** Sends an answer (or a feeling) to Now. */
-    override fun onAnswer(a: Doing.Answer, at: Long) = NowLink.send(this, a, at)
+    override fun onAnswer(a: Doing.Answer, at: Long) {
+        if (a.pick == Doing.Pick.NOTE) NowLink.openNote(this, at) else NowLink.send(this, a, at)
+    }
 
     /** The faces were asked for over the app just opened: don't close when that app covers us. */
     private var feelPending = false

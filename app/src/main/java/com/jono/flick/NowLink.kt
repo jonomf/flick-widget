@@ -41,6 +41,17 @@ object NowLink {
         }
     }
 
+    /**
+     * "Add a note": not a broadcast (a receiver can't open a screen). While Flick is in front, open
+     * Now's note entry directly. Not there, or not the genuine Now: nothing happens.
+     */
+    fun openNote(ctx: Context, at: Long) {
+        val i = Intent(Doing.ACTION_NOTE).setPackage(Doing.NOW_PKG).putExtra("at", at)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (ctx.packageManager.resolveActivity(i, 0) == null || !nowOk(ctx)) return
+        runCatching { ctx.startActivity(i) }
+    }
+
     /** Sends what was picked to Now. */
     fun send(ctx: Context, a: Doing.Answer, at: Long) {
         val app = ctx.applicationContext

@@ -10,6 +10,17 @@ An Android home-screen widget that opens a gestural radial menu (marking menu, l
 - **Hold still** to see the ring (novice mode); hold on a folder to open it.
 - **Tap** instead of flicking to get the ring to tap on.
 
+## What are you doing? (with Now)
+
+With the Now app (com.jono.nowwidget) installed, Flick asks first: the first ring is Now's
+"what are you doing?" (Up = the planned step, then Now's groups, Nothing right now, Add a note),
+then your apps, then an optional ring of five faces that closes by itself. One zigzag can
+answer and open an app; every ring after the first opens where your first touch began. Tap
+the centre of the first ring to skip to the apps. Without Now (or with the setting "Ask what
+I'm doing first" off) Flick opens straight to the apps as before. The ring comes from Now's
+last broadcast, so opening never waits; both apps pin each other's signing certificate
+(`Doing.kt`, `NowLink.kt`; the contract is `docs/FLICK.md` in the Now repo).
+
 Widgets can't track drags (the launcher owns the touch), so the widget opens a see-through
 full-screen activity centred on the widget (`FlickActivity`), which does the gesture work.
 
