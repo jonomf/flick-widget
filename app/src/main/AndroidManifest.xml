@@ -7,6 +7,8 @@
         tools:ignore="ProtectedPermissions" />
     <!-- Touch spot: Flick draws its own button on screen and keeps it ready (optional, in settings). -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- Now accepts doing answers only from apps holding this (signature|knownSigner, Flick pinned) -->
+    <uses-permission android:name="com.jono.nowwidget.permission.DOING" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
