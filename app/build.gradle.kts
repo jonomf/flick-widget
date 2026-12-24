@@ -27,6 +27,9 @@ android {
         }
     }
 
+    // Gesture, menu and Now-ring code, shared with the watch app.
+    sourceSets["main"].java.srcDir("../shared/src/main/java")
+
     buildTypes {
         getByName("debug") {
             signingConfig = signingConfigs.getByName("shared")
@@ -47,6 +50,8 @@ android {
 }
 
 dependencies {
+    // Talking to Flick on the watch.
+    implementation("com.google.android.gms:play-services-wearable:18.2.0")
     testImplementation("junit:junit:4.13.2")
     // Real org.json in unit tests (Android's is a stub there).
     testImplementation("org.json:json:20240303")

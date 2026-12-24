@@ -13,4 +13,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "flick-widget"
-include(":app")
+include(":app", ":wear")

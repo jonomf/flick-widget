@@ -31,13 +31,15 @@ jobs:
         run: python3 tools/check_layouts.py
 
       - name: Unit tests
-        run: gradle :app:testDebugUnitTest --stacktrace --no-daemon
+        run: gradle :app:testDebugUnitTest :wear:testDebugUnitTest --stacktrace --no-daemon
 
       - name: Build
-        run: gradle :app:assembleDebug --stacktrace --no-daemon
+        run: gradle :app:assembleDebug :wear:assembleDebug --stacktrace --no-daemon
 
-      - name: Rename APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk flick-widget.apk
+      - name: Rename APKs
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk flick-widget.apk
+          cp wear/build/outputs/apk/debug/wear-debug.apk flick-watch.apk
 
       # Only main makes a release (the Widget Updater installs releases); branch builds just upload the APK.
       - name: Upload APK (branch build)
@@ -45,7 +47,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: flick-widget-apk
-          path: flick-widget.apk
+          path: |
+            flick-widget.apk
+            flick-watch.apk
 
       - name: Publish release
         if: github.ref == 'refs/heads/main'
@@ -53,5 +57,7 @@ jobs:
         with:
           tag_name: build-${{ github.run_number }}
           name: Flick build ${{ github.run_number }}
-          files: flick-widget.apk
+          files: |
+            flick-widget.apk
+            flick-watch.apk
           make_latest: true

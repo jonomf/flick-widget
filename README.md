@@ -29,11 +29,27 @@ Now's certificate): in the middle of the screen's width, level with the button.
 one. The top one opens Now's wheel and shows what's on; the bottom one goes straight to the apps. Hold
 either to drag both; the space between them is a setting.
 
+## On the watch (Wear OS)
+
+`wear/` is Now's wheel for the wrist: one ring filling the round screen. Tap an item, or flick from the
+middle; turn after a group, or hold on it, to go in; tap the middle to come back out. An answer is confirmed
+and the app closes. Swiping right doesn't close it (it's a direction), the crown does.
+
+- The phone's Flick passes Now's ring to the watch and the watch's answers to Now (`WatchLink.kt`,
+  `PhoneLink.kt`; paths in `WatchWire.kt`), so Now doesn't know about watches. The Data Layer only connects
+  apps with the same package name and key.
+- Phone out of reach: the answer isn't logged, and the watch says so. It isn't kept for later, because Now
+  logs an activity from when it hears about it.
+- Not on the watch: apps, faces, and "Add a note".
+- Install: put this version of `flick-widget.apk` on the phone, then `flick-watch.apk` on the watch with
+  `adb pair` / `adb connect` over Wi-Fi (watch: Developer options → Wireless debugging) and
+  `adb -s <watch> install -r flick-watch.apk`.
+
 Widgets can't track drags (the launcher owns the touch), so the widget opens a see-through
 full-screen activity centred on the widget (`FlickActivity`), which does the gesture work.
 
-- `Recognizer.kt`: pure-Kotlin gesture logic, unit-tested in `app/src/test`.
+- `shared/`: code both apps use. `Recognizer.kt`: pure-Kotlin gesture logic, unit-tested in `app/src/test`.
 - `FlickView.kt`: drawing and touch. `WidgetRenderer.kt`: every widget size, 1×1 to 4×4.
 - `tools/gen_layouts.py` generates the layouts; `tools/check_layouts.py` checks them (CI runs it).
 
-Builds: push to `main` → GitHub release with `flick-widget.apk`.
+Builds: push to `main` → GitHub release with `flick-widget.apk` and `flick-watch.apk`.

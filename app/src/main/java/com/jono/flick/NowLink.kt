@@ -37,6 +37,7 @@ object NowLink {
                 app.sendBroadcast(Intent(Doing.ACTION_RING_REQUEST).setPackage(Doing.NOW_PKG))
             } else if (Store.nowRing(app) != null) {
                 Store.setNowRing(app, null)
+                WatchLink.push(app, null)
             }
         }
     }
@@ -86,6 +87,7 @@ class RingReceiver : BroadcastReceiver() {
         val old = Doing.parse(Store.nowRing(ctx))
         if (old != null && old.at > ring.at) return
         Store.setNowRing(ctx, json)
+        WatchLink.push(ctx, json)
         NowLink.onRing?.invoke(ring)
         SpotService.instance?.ringChanged() // the Now spot shows what's on
     }

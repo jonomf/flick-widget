@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Lets Flick on the watch find the phone that has Flick (WatchWire.CAPABILITY_PHONE). -->
+    <string-array name="android_wear_capabilities" translatable="false">
+        <item>flick_phone</item>
+    </string-array>
+</resources>
