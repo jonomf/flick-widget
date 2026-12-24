@@ -21,6 +21,9 @@ I'm doing first" off) Flick opens straight to the apps as before. The ring comes
 last broadcast, so opening never waits; both apps pin each other's signing certificate
 (`Doing.kt`, `NowLink.kt`; the contract is `docs/FLICK.md` in the Now repo).
 
+Now's 2×1 widget has a button that opens this ring too (`com.jono.flick.action.WHEEL`, only for
+Now's certificate): in the middle of the screen's width, level with the button.
+
 Widgets can't track drags (the launcher owns the touch), so the widget opens a see-through
 full-screen activity centred on the widget (`FlickActivity`), which does the gesture work.
 

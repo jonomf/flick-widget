@@ -132,6 +132,19 @@
             android:theme="@style/Overlay"
             android:windowSoftInputMode="stateHidden" />
 
+        <!-- Now's widget opens the "what are you doing?" ring here (docs/FLICK.md in the Now repo). Only
+             apps signed with Now's certificate hold the permission. -->
+        <activity-alias
+            android:name=".NowWheel"
+            android:exported="true"
+            android:permission="com.jono.flick.permission.RING"
+            android:targetActivity=".FlickActivity">
+            <intent-filter>
+                <action android:name="com.jono.flick.action.WHEEL" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity-alias>
+
         <!-- Widget shortcut taps: invisible, opens the app, closes. -->
         <activity
             android:name=".LaunchActivity"

@@ -56,16 +56,19 @@ class FlickActivity : Activity(), FlickView.Listener {
             ?: i.getStringExtra(EXTRA_ASSIGN_PKG)?.let { Slot.App(it, i.getStringExtra(EXTRA_ASSIGN_LABEL) ?: it) }
         val feel = i.getBooleanExtra(EXTRA_FEEL, false)
         val pathIn = i.getIntArrayExtra(EXTRA_PATH)
+        // From Now's widget: the doing ring straight away, whatever "Ask what I'm doing first" says.
+        val wheel = i.action == Doing.ACTION_WHEEL
         val front = !feel && assignApp == null && pathIn == null && !i.hasExtra(EXTRA_EMPTY)
         // "What are you doing?" first: from Now's last ring (cached; never wait for Now).
-        val ring = if (front && Store.askDoing(this)) Doing.parse(Store.nowRing(this)) else null
+        val ask = front && (wheel || Store.askDoing(this))
+        val ring = if (ask) Doing.parse(Store.nowRing(this)) else null
         view = FlickView(this, Store.menu(this), this, assign = assignApp != null).apply {
             carry = assignApp
             locked = lockPad
             overLock = lockPad && getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked
             useDoing(ring)
         }
-        if (front && Store.askDoing(this)) {
+        if (ask) {
             NowLink.requestRing(this) // a fresh one, in the background
             val v0 = view
             NowLink.onRing = { r -> if (view === v0) v0.updateDoing(r) }
@@ -73,10 +76,10 @@ class FlickActivity : Activity(), FlickView.Listener {
         view.warmIcons() // icon bitmaps in the background, ready before the ring shows
         root = FrameLayout(this).apply { addView(view, FrameLayout.LayoutParams(-1, -1)) }
         setContentView(root)
-        val (sx, sy) = widgetCentre(i.sourceBounds)
+        val (sx, sy) = if (wheel) 0f to wheelY(i.sourceBounds) else widgetCentre(i.sourceBounds)
         val path = i.getIntArrayExtra(EXTRA_PATH)?.toList().orEmpty()
         val empty = i.getIntArrayExtra(EXTRA_EMPTY)?.toList()
-        WidgetSpot.seenFrom(this, i, plainHub = path.isEmpty() && empty == null && assignApp == null)
+        WidgetSpot.seenFrom(this, i, plainHub = !wheel && path.isEmpty() && empty == null && assignApp == null)
         val v = view
         // Source bounds are screen coordinates; convert once this view has its real size and place.
         whenLaidOut(v) {
@@ -99,6 +102,8 @@ class FlickActivity : Activity(), FlickView.Listener {
                 // An empty dot on the widget: offer to put an app there (if it's still empty).
                 empty != null && Store.menu(this).at(empty.dropLast(1))?.slots?.getOrNull(empty.last()) == null ->
                     onEmptySpot(empty)
+                // Now's widget: level with the button tapped there, in the middle of the screen's width.
+                wheel -> v.openRing(emptyList(), Recognizer.Pt(v.width / 2f, at.y))
                 // Lock screen pad: the ring straight away, a little below the middle.
                 lockPad -> {
                     v.openRing(emptyList(), Recognizer.Pt(v.width / 2f, v.height * 0.6f))
@@ -126,13 +131,31 @@ class FlickActivity : Activity(), FlickView.Listener {
     private fun widgetCentre(b: Rect?): Pair<Float, Float> {
         val dm = resources.displayMetrics
         val prefs = getSharedPreferences("flick", MODE_PRIVATE)
-        val ok = b != null && !b.isEmpty && b.width() > 4 && b.height() > 4 &&
-            b.centerX() in 1 until dm.widthPixels && b.centerY() in 1 until dm.heightPixels
-        if (ok) {
-            prefs.edit().putFloat("anchor_x", b!!.exactCenterX()).putFloat("anchor_y", b.exactCenterY()).apply()
+        if (b != null && onScreen(b)) {
+            prefs.edit().putFloat("anchor_x", b.exactCenterX()).putFloat("anchor_y", b.exactCenterY()).apply()
             return b.exactCenterX() to b.exactCenterY()
         }
         return prefs.getFloat("anchor_x", dm.widthPixels / 2f) to prefs.getFloat("anchor_y", dm.heightPixels * 0.7f)
+    }
+
+    /** A tapped view's bounds that can be right (launchers sometimes pass none, or an empty one). */
+    private fun onScreen(b: Rect): Boolean {
+        val dm = resources.displayMetrics
+        return !b.isEmpty && b.width() > 4 && b.height() > 4 &&
+            b.centerX() in 1 until dm.widthPixels && b.centerY() in 1 until dm.heightPixels
+    }
+
+    /**
+     * How far down the screen the button on Now's widget is. Remembered apart from Flick's own
+     * widget ("anchor"), which that button says nothing about.
+     */
+    private fun wheelY(b: Rect?): Float {
+        val prefs = getSharedPreferences("flick", MODE_PRIVATE)
+        if (b != null && onScreen(b)) {
+            prefs.edit().putFloat("now_wheel_y", b.exactCenterY()).apply()
+            return b.exactCenterY()
+        }
+        return prefs.getFloat("now_wheel_y", resources.displayMetrics.heightPixels * 0.5f)
     }
 
     /** Runs [then] once [v] has been laid out (right away if it already has). */

@@ -20,6 +20,9 @@ object Doing {
     /** Flick → Now: the answer. */
     const val ACTION_DOING = "com.jono.nowwidget.action.DOING"
 
+    /** Now → Flick: Now's widget opens the ring (the NowWheel alias of FlickActivity). */
+    const val ACTION_WHEEL = "com.jono.flick.action.WHEEL"
+
     /** SHA-256 of Now's signing certificate (from the Now repo's committed keystore/now.jks). */
     const val NOW_CERT_SHA256 = "4C87AE7C4427F5906EAC2B5C025C9F704CBA56BB0FBBE02E98817912DC2590B8"
 
