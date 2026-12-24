@@ -56,9 +56,10 @@ class FlickActivity : Activity(), FlickView.Listener {
             ?: i.getStringExtra(EXTRA_ASSIGN_PKG)?.let { Slot.App(it, i.getStringExtra(EXTRA_ASSIGN_LABEL) ?: it) }
         val feel = i.getBooleanExtra(EXTRA_FEEL, false)
         val pathIn = i.getIntArrayExtra(EXTRA_PATH)
-        // From Now's widget: the doing ring straight away, whatever "Ask what I'm doing first" says.
+        // From Now's widget: the doing ring straight away, whatever "Always start with the Now wheel" says.
         val wheel = i.action == Doing.ACTION_WHEEL
-        val front = !feel && assignApp == null && pathIn == null && !i.hasExtra(EXTRA_EMPTY)
+        // A folder tapped on the widget too: the doing ring, then that folder.
+        val front = !feel && assignApp == null && !i.hasExtra(EXTRA_EMPTY)
         // "What are you doing?" first: from Now's last ring (cached; never wait for Now).
         val ask = front && (wheel || Store.askDoing(this))
         val ring = if (ask) Doing.parse(Store.nowRing(this)) else null
@@ -66,7 +67,7 @@ class FlickActivity : Activity(), FlickView.Listener {
             carry = assignApp
             locked = lockPad
             overLock = lockPad && getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked
-            useDoing(ring)
+            useDoing(ring, pathIn?.toList().orEmpty())
         }
         if (ask) {
             NowLink.requestRing(this) // a fresh one, in the background
@@ -110,7 +111,7 @@ class FlickActivity : Activity(), FlickView.Listener {
                     v.reveal()
                 }
                 path.isEmpty() && assignApp == null -> v.arm(at)
-                else -> v.openRing(path, at)
+                else -> v.openRing(if (ring != null) emptyList() else path, at)
             }
         }
     }

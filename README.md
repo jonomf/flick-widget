@@ -16,13 +16,18 @@ With the Now app (com.jono.nowwidget) installed, Flick asks first: the first rin
 "what are you doing?" (Up = the planned step, then Now's groups, Nothing right now, Add a note),
 then your apps, then an optional ring of five faces that closes by itself. One zigzag can
 answer and open an app; every ring after the first opens where your first touch began. Tap
-the centre of the first ring to skip to the apps. Without Now (or with the setting "Ask what
-I'm doing first" off) Flick opens straight to the apps as before. The ring comes from Now's
+the centre of the first ring to skip to the apps. Without Now (or with the setting "Always
+start with the Now wheel" off) Flick opens straight to the apps. The setting covers every way in: the
+widget, a folder tapped on it (that folder comes after the answer), the touch spot and the lock screen pad. The ring comes from Now's
 last broadcast, so opening never waits; both apps pin each other's signing certificate
 (`Doing.kt`, `NowLink.kt`; the contract is `docs/FLICK.md` in the Now repo).
 
 Now's 2×1 widget has a button that opens this ring too (`com.jono.flick.action.WHEEL`, only for
 Now's certificate): in the middle of the screen's width, level with the button.
+
+**Two touch spots** (Settings → Touch spot): Flick can draw two spots, one above the other, instead of
+one. The top one opens Now's wheel and shows what's on; the bottom one goes straight to the apps. Hold
+either to drag both; the space between them is a setting.
 
 Widgets can't track drags (the launcher owns the touch), so the widget opens a see-through
 full-screen activity centred on the widget (`FlickActivity`), which does the gesture work.

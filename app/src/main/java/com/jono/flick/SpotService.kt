@@ -38,12 +38,19 @@ import kotlin.math.hypot
  * finger lands, where the ring is drawn. The spot keeps receiving that finger's movement (a
  * touch belongs to the window it started in) and passes it on. If the stroke ends with the ring
  * open for tapping, the full-screen layer starts taking touches itself until it closes.
+ *
+ * It can also be two spots, one above the other (setting): Now's "what are you doing?" wheel on
+ * top, the apps below. They're placed and moved as one.
  */
 class SpotService : Service(), FlickView.Listener {
     private lateinit var wm: WindowManager
     private val main = Handler(Looper.getMainLooper())
-    private var spot: SpotView? = null
-    private var spotParams: WindowManager.LayoutParams? = null
+
+    /** What a spot opens. ONE (the single spot): Now's wheel first or the apps, as the setting says. */
+    private enum class Role { ONE, NOW, APPS }
+    private val spots = LinkedHashMap<Role, SpotView>()
+    /** The top-left corner of the spot, or of the two together, while it's shown or being moved. */
+    private var corner = Pair(0, 0)
     private var layer: FlickView? = null
     private var layerParams: WindowManager.LayoutParams? = null
     private var moving = false
@@ -58,7 +65,7 @@ class SpotService : Service(), FlickView.Listener {
      */
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         super.onConfigurationChanged(newConfig)
-        if (Store.spotOn(this) && spot != null) main.post { showSpot() }
+        if (Store.spotOn(this) && spots.isNotEmpty()) main.post { showSpot() }
     }
 
     override fun onCreate() {
@@ -91,8 +98,7 @@ class SpotService : Service(), FlickView.Listener {
         if (Store.spotOn(this)) {
             showSpot()
         } else {
-            spot?.let { runCatching { wm.removeView(it) } }
-            spot = null
+            removeSpots()
         }
         startHomeWatch()
         return START_STICKY
@@ -105,8 +111,7 @@ class SpotService : Service(), FlickView.Listener {
         watcherThread.quitSafely()
         runCatching { unregisterReceiver(screen) }
         closeLayer()
-        spot?.let { runCatching { wm.removeView(it) } }
-        spot = null
+        removeSpots()
         super.onDestroy()
     }
 
@@ -114,94 +119,163 @@ class SpotService : Service(), FlickView.Listener {
 
     private fun dp(v: Float) = v * resources.displayMetrics.density
 
+    private fun roles() = if (Store.spotPair(this)) listOf(Role.NOW, Role.APPS) else listOf(Role.ONE)
+
+    private fun removeSpots(keep: List<Role> = emptyList()) {
+        (spots.keys - keep.toSet()).forEach { r -> spots.remove(r)?.let { runCatching { wm.removeView(it) } } }
+    }
+
     private fun showSpot() {
         val size = dp(Store.spotSizeDp(this).toFloat()).toInt()
         // The whole screen as it is right now (status and navigation bars included, this
         // orientation). Used only to keep the spot on screen; the saved place is never changed.
         val screen = wm.currentWindowMetrics.bounds
-        val dm = object { val widthPixels = screen.width(); val heightPixels = screen.height() }
-        val x = Store.spotX(this).takeIf { it >= 0 } ?: (dm.widthPixels - size - dp(16f).toInt())
-        val y = Store.spotY(this).takeIf { it >= 0 } ?: (dm.heightPixels - size - dp(120f).toInt())
-        val p = (spotParams ?: WindowManager.LayoutParams(
-            size, size,
+        val pair = Store.spotPair(this)
+        // (While they're being dragged, they stay under the finger.)
+        val placed = moving && spots.keys == roles().toSet()
+        removeSpots(keep = roles())
+        if (!placed) {
+            corner = if (pair) {
+                val tall = SpotLayout.height(2, size, dp(Store.pairGapDp(this).toFloat()).toInt())
+                // Not placed yet: the middle of the screen's width, a little below half way down.
+                (Store.pairX(this).takeIf { it >= 0 } ?: ((screen.width() - size) / 2)) to
+                    (Store.pairY(this).takeIf { it >= 0 } ?: (screen.height() * 0.6f - tall / 2f).toInt())
+            } else {
+                (Store.spotX(this).takeIf { it >= 0 } ?: (screen.width() - size - dp(16f).toInt())) to
+                    (Store.spotY(this).takeIf { it >= 0 } ?: (screen.height() - size - dp(120f).toInt()))
+            }
+        }
+        layOut(size)
+        ringChanged()
+        updateSpotVisibility()
+    }
+
+    /** Puts each spot's window where [corner] says. */
+    private fun layOut(size: Int) {
+        val screen = wm.currentWindowMetrics.bounds
+        val roles = roles()
+        val at = SpotLayout.place(
+            corner.first, corner.second, roles.size, size, dp(Store.pairGapDp(this).toFloat()).toInt(), screen.width(), screen.height(),
+        )
+        roles.forEachIndexed { k, role ->
+            val v = spots[role] ?: SpotView(this, role)
+            v.params.apply {
+                width = size
+                height = size
+                x = at[k].first
+                y = at[k].second
+            }
+            if (role in spots) {
+                v.invalidate()
+                runCatching { wm.updateViewLayout(v, v.params) }
+            } else {
+                spots[role] = v
+                runCatching { wm.addView(v, v.params) }
+            }
+        }
+    }
+
+    /** Now's ring changed: the Now spot shows what's on. */
+    fun ringChanged() {
+        val v = spots[Role.NOW] ?: return
+        val ring = Doing.parse(Store.nowRing(this))
+        v.glyph = ring?.let { r -> r.on?.let { it.emoji.ifBlank { it.name.take(1) } } ?: Doing.GLYPH_NOTHING }
+        v.invalidate()
+    }
+
+    private fun updateSpotVisibility() {
+        val show = (homeShown && !covered) || moving || layer != null
+        spots.values.forEach { it.visibility = if (show) View.VISIBLE else View.GONE }
+    }
+
+    private var covered = false
+
+    private inner class SpotView(ctx: Context, val role: Role) : View(ctx) {
+        val params = WindowManager.LayoutParams(
+            0, 0,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
                 WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT,
-        )).apply {
-            width = size
-            height = size
+        ).apply {
             gravity = Gravity.TOP or Gravity.START
-            this.x = x.coerceIn(0, dm.widthPixels - size)
-            this.y = y.coerceIn(0, dm.heightPixels - size)
             layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
         }
-        spotParams = p
-        val v = spot
-        if (v == null) {
-            val nv = SpotView(this)
-            spot = nv
-            runCatching { wm.addView(nv, p) }
-        } else {
-            v.invalidate()
-            runCatching { wm.updateViewLayout(v, p) }
-        }
-        updateSpotVisibility()
-    }
 
-    private fun updateSpotVisibility() {
-        val show = (homeShown && !covered) || moving || layer != null
-        spot?.visibility = if (show) View.VISIBLE else View.GONE
-    }
+        /** The Now spot: what's on. Null (no word from Now yet): the Flick symbol. */
+        var glyph: String? = null
 
-    private var covered = false
-
-    /** Spot centre, in screen pixels. */
-    private fun spotCentre(): Recognizer.Pt {
-        val p = spotParams ?: return Recognizer.Pt(0f, 0f)
-        return Recognizer.Pt(p.x + p.width / 2f, p.y + p.height / 2f)
-    }
-
-    private inner class SpotView(ctx: Context) : View(ctx) {
         private val icon = ctx.getDrawable(R.drawable.ic_hub)
         private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeWidth = dp(2f)
             color = Color.WHITE
         }
+        private val disc = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ctx.getColor(R.color.btn_bg) }
+        private val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = ctx.getColor(R.color.btn_text)
+            textAlign = Paint.Align.CENTER
+        }
         private var downRaw = Recognizer.Pt(0f, 0f)
         private var startPos = Pair(0, 0)
 
+        init {
+            contentDescription = when (role) {
+                Role.NOW -> "What are you doing?"
+                Role.APPS -> "Apps"
+                Role.ONE -> "Flick"
+            }
+        }
+
+        /** This spot's centre, in screen pixels. */
+        private fun centre() = Recognizer.Pt(params.x + params.width / 2f, params.y + params.height / 2f)
+
         override fun onDraw(c: Canvas) {
             val pad = dp(4f).toInt()
-            icon?.setBounds(pad, pad, width - pad, height - pad)
-            icon?.alpha = if (moving) 255 else 190
-            icon?.draw(c)
+            val g = glyph
+            if (g != null) {
+                disc.alpha = if (moving) 255 else 190
+                c.drawCircle(width / 2f, height / 2f, width / 2f - pad, disc)
+                ink.textSize = width * 0.44f
+                c.drawText(g, width / 2f, height / 2f - (ink.ascent() + ink.descent()) / 2, ink)
+            } else {
+                icon?.setBounds(pad, pad, width - pad, height - pad)
+                icon?.alpha = if (moving) 255 else 190
+                icon?.draw(c)
+            }
             if (moving) c.drawCircle(width / 2f, height / 2f, width / 2f - dp(1.5f), ring)
         }
 
         /** Long press (finger still on the spot): pick the spot up and move it with this touch. */
         private val longPress = Runnable {
-            val p = spotParams ?: return@Runnable
             closeLayer()
             moving = true
-            startPos = p.x to p.y
+            startPos = grab()
             performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-            invalidate()
+            spots.values.forEach { it.invalidate() }
+        }
+
+        /** Where the spots really are now (kept on screen), to move them from there. */
+        private fun grab(): Pair<Int, Int> {
+            spots.values.firstOrNull()?.let { corner = it.params.x to it.params.y }
+            return corner
         }
 
         override fun onTouchEvent(e: MotionEvent): Boolean {
             if (moving) return move(e)
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
+                    if (layer != null && drawing != null && drawing !== this) return true // a second finger, on the other spot
                     downRaw = Recognizer.Pt(e.rawX, e.rawY)
                     removeCallbacks(longPress)
                     postDelayed(longPress, LONG_PRESS_MS)
-                    val l = openLayer() ?: return true
-                    l.beginFromSpot(toLayer(l, spotCentre()), raw(l, e).x, raw(l, e).y, e.eventTime)
+                    if (layer?.busy == false) closeLayer() // the last stroke's, about to go
+                    val l = openLayer(role) ?: return true
+                    drawing = this
+                    l.beginFromSpot(toLayer(l, centre()), raw(l, e).x, raw(l, e).y, e.eventTime)
                 }
-                else -> layer?.let { l ->
+                else -> layer?.takeIf { drawing === this }?.let { l ->
                     if (e.actionMasked != MotionEvent.ACTION_MOVE ||
                         Math.hypot((e.rawX - downRaw.x).toDouble(), (e.rawY - downRaw.y).toDouble()) > dp(10f)
                     ) removeCallbacks(longPress)
@@ -211,6 +285,7 @@ class SpotService : Service(), FlickView.Listener {
                     l.onTouchEvent(copy)
                     copy.recycle()
                     if (e.actionMasked == MotionEvent.ACTION_UP || e.actionMasked == MotionEvent.ACTION_CANCEL) {
+                        drawing = null
                         afterStroke()
                     }
                 }
@@ -220,25 +295,28 @@ class SpotService : Service(), FlickView.Listener {
 
         /** Placement mode: drag the spot where you want it; letting go saves it. */
         private fun move(e: MotionEvent): Boolean {
-            val p = spotParams ?: return true
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     downRaw = Recognizer.Pt(e.rawX, e.rawY)
-                    startPos = p.x to p.y
+                    startPos = grab()
                 }
                 MotionEvent.ACTION_MOVE -> {
-                    p.x = (startPos.first + (e.rawX - downRaw.x)).toInt()
-                    p.y = (startPos.second + (e.rawY - downRaw.y)).toInt()
-                    runCatching { wm.updateViewLayout(this, p) }
+                    corner = (startPos.first + (e.rawX - downRaw.x)).toInt() to (startPos.second + (e.rawY - downRaw.y)).toInt()
+                    layOut(params.width)
                 }
                 MotionEvent.ACTION_UP -> {
                     // Letting go (after a drag or a tap) saves the place and ends placement.
                     // Placed by hand, so stop snapping it back onto the widget.
-                    if (hypot(e.rawX - downRaw.x, e.rawY - downRaw.y) > dp(8f)) Store.setSpotAuto(this@SpotService, false)
-                    Store.setSpotPos(this@SpotService, p.x, p.y)
+                    val (x, y) = grab()
+                    if (Store.spotPair(this@SpotService)) {
+                        Store.setPairPos(this@SpotService, x, y)
+                    } else {
+                        if (hypot(e.rawX - downRaw.x, e.rawY - downRaw.y) > dp(8f)) Store.setSpotAuto(this@SpotService, false)
+                        Store.setSpotPos(this@SpotService, x, y)
+                    }
                     moving = false
                     performHapticFeedback(HapticFeedbackConstants.CONFIRM)
-                    invalidate()
+                    spots.values.forEach { it.invalidate() }
                     updateSpotVisibility()
                 }
             }
@@ -266,10 +344,19 @@ class SpotService : Service(), FlickView.Listener {
 
     // ---------------------------------------------------------------- the full-screen layer
 
-    private fun openLayer(): FlickView? {
+    /** The spot whose finger is drawing. */
+    private var drawing: SpotView? = null
+
+    private fun openLayer(role: Role): FlickView? {
         layer?.let { return it }
         val v = FlickView(android.view.ContextThemeWrapper(this, R.style.Overlay), Store.menu(this), this)
         v.spotMode = true
+        // Now's wheel first, from its last ring (cached; never wait for Now), and a fresh one in the background.
+        if (role == Role.NOW || (role == Role.ONE && Store.askDoing(this))) {
+            v.useDoing(Doing.parse(Store.nowRing(this)))
+            NowLink.requestRing(this)
+            NowLink.onRing = { r -> if (layer === v) v.updateDoing(r) }
+        }
         v.warmIcons()
         val p = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
@@ -312,6 +399,8 @@ class SpotService : Service(), FlickView.Listener {
         val l = layer ?: return
         layer = null
         layerParams = null
+        drawing = null
+        NowLink.onRing = null
         l.idle()
         l.visibility = View.GONE
         runCatching { wm.removeView(l) }
@@ -321,8 +410,11 @@ class SpotService : Service(), FlickView.Listener {
     // ---------------------------------------------------------------- FlickView.Listener
 
     override fun onLaunch(app: Slot, route: List<String>, x: Float, y: Float) {
+        // Answered what you're doing: "how is it?" comes up over the app, as from the widget.
+        val feelAt = layer?.takeIf { it.wantsFeel }?.ringAnchor
         closeLayer()
         if (Actions.run(this, app)) {
+            if (feelAt != null) runCatching { startActivity(FlickActivity.feelIntent(this, feelAt, app.label)) }
             Store.addNode(this, app)
             if (app is Slot.App) Store.addRecent(this, app.pkg, app.label, route.joinToString(" › "))
             WidgetRenderer.renderAll(this)
@@ -330,6 +422,11 @@ class SpotService : Service(), FlickView.Listener {
     }
 
     override fun onClose() = closeLayer()
+
+    /** Sends an answer (or a feeling) to Now. */
+    override fun onAnswer(a: Doing.Answer, at: Long) {
+        if (a.pick == Doing.Pick.NOTE) NowLink.openNote(this, at) else NowLink.send(this, a, at)
+    }
 
     override fun onOpenSettings() {
         closeLayer()

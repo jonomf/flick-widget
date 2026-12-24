@@ -46,6 +46,8 @@ class MainActivity : Activity() {
     private lateinit var spotSizeButton: Button
     private lateinit var spotHomeSwitch: Switch
     private lateinit var spotAutoSwitch: Switch
+    private lateinit var pairSwitch: Switch
+    private lateinit var pairGapButton: Button
     private lateinit var lockButton: Button
     private lateinit var a11yButton: Button
     private lateinit var dotButton: Button
@@ -162,8 +164,22 @@ class MainActivity : Activity() {
             setOnCheckedChangeListener { _, on -> setSpot(on) }
         }
         col.addView(spotSwitch)
+        pairSwitch = Switch(this).apply {
+            text = "Two spots, one above the other: Now's wheel on top, apps below"
+            setPadding(0, dp(6), 0, dp(6))
+        }
+        col.addView(pairSwitch)
+        pairGapButton = Button(this).apply {
+            setOnClickListener {
+                val gaps = Store.PAIR_GAPS
+                Store.setPairGapDp(this@MainActivity, gaps[(gaps.indexOf(Store.pairGapDp(this@MainActivity)) + 1) % gaps.size])
+                SpotService.sync(this@MainActivity)
+                showSpotState()
+            }
+        }
+        col.addView(pairGapButton)
         col.addView(Button(this).apply {
-            text = "Move the spot (drag it, then let go)"
+            text = "Move the spot, or both (drag, then let go)"
             setOnClickListener {
                 if (!Store.spotOn(this@MainActivity)) setSpot(true)
                 SpotService.sync(this@MainActivity, SpotService.ACTION_MOVE)
@@ -263,7 +279,7 @@ class MainActivity : Activity() {
             setPadding(0, dp(6), 0, dp(6))
         })
         col.addView(Switch(this).apply {
-            text = "Ask what I'm doing first (with the Now app: that ring, then your apps)"
+            text = "Always start with the Now wheel, then your apps (widget and its folders, touch spot, lock screen)"
             isChecked = Store.askDoing(this@MainActivity)
             setOnCheckedChangeListener { _, on -> Store.setAskDoing(this@MainActivity, on) }
             setPadding(0, dp(6), 0, dp(6))
@@ -555,6 +571,19 @@ class MainActivity : Activity() {
         showSpotState()
     }
 
+    /** Two spots or one. Turning it on shows them (and asks for Android's permission if needed). */
+    private fun setPair(on: Boolean) {
+        Store.setSpotPair(this, on)
+        // Back to one: on the widget's centre again, if that's where it's kept.
+        if (!on && Store.spotAuto(this)) WidgetSpot.snap(this)
+        if (on && !(Store.spotOn(this) && android.provider.Settings.canDrawOverlays(this))) {
+            setSpot(true)
+            return
+        }
+        SpotService.sync(this)
+        showSpotState()
+    }
+
     private fun setSpotAuto(on: Boolean) {
         Store.setSpotAuto(this, on)
         if (on && !WidgetSpot.snap(this)) {
@@ -567,6 +596,13 @@ class MainActivity : Activity() {
         spotAutoSwitch.setOnCheckedChangeListener(null)
         spotAutoSwitch.isChecked = Store.spotAuto(this)
         spotAutoSwitch.setOnCheckedChangeListener { _, v -> setSpotAuto(v) }
+        val pair = Store.spotPair(this)
+        pairSwitch.setOnCheckedChangeListener(null)
+        pairSwitch.isChecked = pair
+        pairSwitch.setOnCheckedChangeListener { _, v -> setPair(v) }
+        pairGapButton.visibility = if (pair) View.VISIBLE else View.GONE
+        pairGapButton.text = "Space between them: ${Store.pairGapDp(this)} dp (tap to change)"
+        spotAutoSwitch.visibility = if (pair) View.GONE else View.VISIBLE // two spots stay where you put them
         val on = Store.spotOn(this)
         val allowed = android.provider.Settings.canDrawOverlays(this)
         spotSwitch.setOnCheckedChangeListener(null)
@@ -586,6 +622,9 @@ class MainActivity : Activity() {
         a11yButton.visibility = if (Store.spotHomeOnly(this)) View.VISIBLE else View.GONE
         lockButton.text = "Lock screen pad: ${Store.LOCK_NAMES[Store.lockMode(this)]} (tap to change)"
         spotStatus.text = when {
+            on && allowed && pair -> "✓ On. Top: what are you doing (it shows what's on), then your apps. Bottom: straight to your apps. " +
+                "Put a finger on one and draw, or tap it for its ring. Hold either still for about a second to drag both." +
+                if (Store.spotHomeOnly(this) && !RecentApps.hasAccess(this)) " (Only-on-home needs usage access.)" else ""
             on && allowed -> "✓ On. Put a finger on the spot and draw: flicks and zigzags start right away. " +
                 "Tap it for the ring. Hold it still for about a second to drag it somewhere else " +
                 "(that turns off keeping it on the widget)." +

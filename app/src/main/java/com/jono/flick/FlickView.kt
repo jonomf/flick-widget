@@ -91,10 +91,15 @@ class FlickView(
     /** Shown over the lock screen (step titles only if Now allows). Set before [useDoing]. */
     var overLock = false
 
-    /** Now's ring to ask first, or null for apps first (as without Now). */
-    fun useDoing(ring: Doing.Ring?) {
+    /** The folder of apps that comes after the doing ring: the top, or a folder tapped on the widget. */
+    private var appsPath = listOf<Int>()
+    private fun appsFolder(): Slot.Folder = root.at(appsPath) ?: root
+
+    /** Now's ring to ask first (then the apps, from the folder at [then]), or null for apps first (as without Now). */
+    fun useDoing(ring: Doing.Ring?, then: List<Int> = emptyList()) {
+        appsPath = if (root.at(then) != null) then else emptyList()
         doingRing = ring
-        doingRoot = ring?.let { Doing.menu(it, root, overLock) }
+        doingRoot = ring?.let { Doing.menu(it, appsFolder(), overLock) }
         phase = if (doingRoot != null) Phase.DOING else Phase.APPS
         firstTouch = null
         answered = null
@@ -107,7 +112,7 @@ class FlickView(
         val idleRing = mode == Mode.RING && ringFolder === old
         if (mode != Mode.ARMED && !idleRing) return
         doingRing = ring
-        val fresh = Doing.menu(ring, root, overLock)
+        val fresh = Doing.menu(ring, appsFolder(), overLock)
         doingRoot = fresh
         if (idleRing) ringFolder = fresh
         invalidate()
@@ -537,7 +542,7 @@ class FlickView(
             phase == Phase.DOING -> {
                 buzz(HapticFeedbackConstants.CONFIRM)
                 phase = Phase.APPS
-                showRing(root, ringAt, emptyList())
+                showRing(appsFolder(), ringAt, appsPath)
             }
             else -> listener.onClose()
         }
@@ -569,7 +574,7 @@ class FlickView(
                 val al = Doing.along(base, gestureBase + res.path)
                 if (al == null) { back(); return }
                 if (!commit(al.answer)) return
-                launch(res.app, root.names(al.rest.dropLast(1)), r.point.x, r.point.y)
+                launch(res.app, root.names((appsPath + al.rest).dropLast(1)), r.point.x, r.point.y)
             }
             is Recognizer.Result.Open -> {
                 val centreTap = res.folder === ringFolder && gestureFrom == Mode.RING && r.levels.size == 1
@@ -582,12 +587,19 @@ class FlickView(
                     return
                 }
                 if (!commit(al.answer)) return
-                val f = root.at(al.rest) ?: root
-                showRing(f, nextAt(res.at), if (f === root) emptyList() else al.rest)
+                val into = appsPath + al.rest
+                val f = root.at(into) ?: root
+                showRing(f, nextAt(res.at), if (f === root) emptyList() else into)
             }
             is Recognizer.Result.Tap -> when {
                 startedOutside -> listener.onClose()
-                gestureFrom == Mode.ARMED -> listener.onClose()
+                gestureFrom == Mode.ARMED -> if (spotMode) {
+                    // A tap on the touch spot: the ring there, and the rings after it too.
+                    firstTouch = null
+                    showRing(base, anchor, emptyList())
+                } else {
+                    listener.onClose()
+                }
                 centreStart -> centreOfPhase()
                 else -> back()
             }
@@ -595,8 +607,9 @@ class FlickView(
                 val al = Doing.along(base, gestureBase + res.path)
                 if (al != null && commit(al.answer)) {
                     // Answered, then an empty spot among the apps.
-                    if (!locked && listener.onEmptySpot(al.rest)) idle()
-                    else showRing(root.at(al.rest.dropLast(1)) ?: root, nextAt(r.point), al.rest.dropLast(1))
+                    val spot = appsPath + al.rest
+                    if (!locked && listener.onEmptySpot(spot)) idle()
+                    else showRing(root.at(spot.dropLast(1)) ?: root, nextAt(r.point), spot.dropLast(1))
                 } else if (al == null) {
                     buzz(HapticFeedbackConstants.REJECT)
                     back()

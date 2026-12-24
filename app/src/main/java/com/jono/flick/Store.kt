@@ -184,6 +184,20 @@ object Store {
     fun spotSizeDp(ctx: Context): Int = prefs(ctx).getInt("spot_size", 56)
     fun setSpotSizeDp(ctx: Context, v: Int) = prefs(ctx).edit().putInt("spot_size", v).apply()
 
+    /** Two touch spots, one above the other: Now's wheel on top, the apps below. */
+    fun spotPair(ctx: Context): Boolean = prefs(ctx).getBoolean("spot_pair", false)
+    fun setSpotPair(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean("spot_pair", v).apply()
+
+    /** The top spot's corner on screen in pixels, kept apart from the single spot's; -1 = not placed yet. */
+    fun pairX(ctx: Context): Int = prefs(ctx).getInt("pair_x", -1)
+    fun pairY(ctx: Context): Int = prefs(ctx).getInt("pair_y", -1)
+    fun setPairPos(ctx: Context, x: Int, y: Int) = prefs(ctx).edit().putInt("pair_x", x).putInt("pair_y", y).apply()
+
+    /** Space between the two spots. */
+    val PAIR_GAPS = listOf(8, 40, 80, 140, 220)
+    fun pairGapDp(ctx: Context): Int = prefs(ctx).getInt("pair_gap", 80)
+    fun setPairGapDp(ctx: Context, v: Int) = prefs(ctx).edit().putInt("pair_gap", v).apply()
+
     const val LOCK_OFF = 0
     const val LOCK_PICK_FIRST = 1
     const val LOCK_UNLOCK_FIRST = 2
@@ -241,7 +255,11 @@ object Store {
     fun ringStayMs(ctx: Context): Long = prefs(ctx).getLong("ring_stay", 10_000L)
     fun setRingStayMs(ctx: Context, v: Long) = prefs(ctx).edit().putLong("ring_stay", v).apply()
 
-    /** Ask "what are you doing?" (Now's ring) before the apps, when Now has sent one. */
+    /**
+     * Every wheel starts with "what are you doing?" (Now's ring), then the apps, when Now has sent
+     * one: the widget (its folders too), the touch spot and the lock screen pad. With two touch
+     * spots the top one is always Now's and the bottom one always the apps.
+     */
     fun askDoing(ctx: Context): Boolean = prefs(ctx).getBoolean("ask_doing", true)
     fun setAskDoing(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean("ask_doing", v).apply()
 

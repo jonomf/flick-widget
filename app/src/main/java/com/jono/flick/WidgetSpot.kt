@@ -52,7 +52,7 @@ object WidgetSpot {
         p.edit().putFloat("cand_x", cx).putFloat("cand_y", cy).putFloat("cand_size", sizePx).apply()
         if (known && !agrees && !same) return
         p.edit().putFloat("hub_x", cx).putFloat("hub_y", cy).putFloat("hub_size", sizePx).apply()
-        if (Store.spotAuto(ctx)) snap(ctx)
+        if (Store.spotAuto(ctx) && !Store.spotPair(ctx)) snap(ctx) // the two spots stay where they were put
     }
 
     /** Puts the spot on the widget's centre as last seen. Returns false if it's never been seen. */

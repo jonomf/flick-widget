@@ -48,6 +48,17 @@ class DoingTest {
         return r.up(last.first, last.second, t + 8)
     }
 
+    /** A folder tapped on the widget: its apps come after the answer, in one stroke too. */
+    @Test fun answerThenAnAppInTheTappedFolder() {
+        val more = apps().slots[2] as Slot.Folder
+        val m = Doing.menu(ring(), more)
+        val res = Recognizer(m, g).let { stroke(it, 0f to 0f, 0f to -100f, -100f to -100f) }
+        val al = Doing.along(m, (res as Recognizer.Result.Launch).path)!!
+        assertEquals(Doing.Pick.UP, al.answer.pick)
+        assertEquals(listOf(6), al.rest)
+        assertEquals("c", res.app.label)
+    }
+
     // ---------------------------------------------------------------- parsing
 
     @Test fun parsesTheContract() {
