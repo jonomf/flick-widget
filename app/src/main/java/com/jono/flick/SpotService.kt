@@ -296,21 +296,51 @@ class SpotService : Service(), FlickView.Listener {
             strokeCap = Paint.Cap.ROUND
             setShadowLayer(dp(2f), 0f, 0f, 0x99000000.toInt())
         }
+        /** The lines between the corners: quieter than the symbols. */
+        private val divider = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0x73FFFFFF
+            strokeWidth = dp(1.5f)
+            strokeCap = Paint.Cap.ROUND
+            setShadowLayer(dp(1.5f), 0f, 0f, 0x40000000)
+        }
         private val clearInk = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
             textAlign = Paint.Align.CENTER
             setShadowLayer(dp(3f), 0f, dp(0.5f), 0x99000000.toInt())
         }
 
-        /** No backgrounds: two white lines crossing, and a symbol in each corner. */
+        private val coverPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+
+        /** No backgrounds: two faint white lines crossing, and a symbol in each corner (media: its cover). */
         private fun drawClear(c: Canvas) {
             val half = width / 2f
             val end = dp(4f)
-            c.drawLine(half, end, half, height - end, line)
-            c.drawLine(end, half, width - end, half, line)
+            c.drawLine(half, end, half, height - end, divider)
+            c.drawLine(end, half, width - end, half, divider)
             Quad.ZONES.forEachIndexed { k, z ->
                 val cx = half * (if (k % 2 == 0) 0.5f else 1.5f)
                 val cy = half * (if (k < 2) 0.5f else 1.5f)
+                val art = cover.takeIf { z == Zone.MEDIA }
+                if (art != null) {
+                    // The cover fills its corner, up to the lines.
+                    val gap = dp(3f)
+                    val s = half - gap
+                    val l = if (k % 2 == 0) 0f else half + gap
+                    val t = if (k < 2) 0f else half + gap
+                    val r = FloatArray(8) { dp(6f) }
+                    val o = intArrayOf(0, 1, 3, 2)[k]
+                    r[2 * o] = width * 0.24f
+                    r[2 * o + 1] = width * 0.24f
+                    shape.reset()
+                    shape.addRoundRect(l, t, l + s, t + s, r, android.graphics.Path.Direction.CW)
+                    c.save()
+                    c.clipPath(shape)
+                    val f = s / minOf(art.width, art.height)
+                    c.translate(l + (s - art.width * f) / 2, t + (s - art.height * f) / 2)
+                    c.scale(f, f)
+                    c.drawBitmap(art, 0f, 0f, coverPaint)
+                    c.restore()
+                }
                 if (z == Zone.APPS) {
                     // Flick's own symbol, without its disc: eight directions around a centre.
                     c.drawCircle(cx, cy, half * 0.07f, line)
@@ -323,7 +353,7 @@ class SpotService : Service(), FlickView.Listener {
                 } else {
                     // ▶ and ⏸ as plain signs, not as emoji in a coloured box.
                     val g = (glyphs[z] ?: "?").let { if (it == "▶" || it == "⏸") it + "\uFE0E" else it }
-                    clearInk.textSize = half * 0.54f
+                    clearInk.textSize = half * (if (art != null) 0.36f else 0.54f)
                     c.drawText(g, cx, cy - (clearInk.ascent() + clearInk.descent()) / 2, clearInk)
                 }
                 // Something going on there: a dot in its outside corner.
