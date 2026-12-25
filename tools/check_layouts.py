@@ -76,6 +76,8 @@ def main():
         if not os.path.exists(os.path.join(LAYOUTS, ref + ".xml")):
             errors.append(f"widget_info {attr} points at missing layout {ref}")
 
+    check_zones(errors)
+
     # Same rule Android uses: closest layout that fits, by squared distance.
     for row_h in ROW_HEIGHTS:
         check_grid(kinds, row_h, errors)
@@ -84,6 +86,31 @@ def main():
         print("\nFAILED:\n  " + "\n  ".join(errors))
         sys.exit(1)
     print(f"\nOK: {len(kinds)} layouts have every view the renderer uses.")
+
+
+ZKIND = re.compile(r"^\s*(\w+)\((\d), (\d), SizeF\(([\d.]+)f, ([\d.]+)f\), (?:true|false)\),", re.M)
+# The zones widget: columns × rows of zones expected at each home-screen size.
+ZGRID = {(1, 1): "1x1", (2, 1): "2x1", (3, 1): "3x1", (4, 1): "4x1", (1, 2): "1x2", (1, 3): "1x3", (2, 2): "2x2",
+         (2, 3): "2x3", (3, 2): "3x2", (4, 2): "3x2", (4, 4): "2x3", (4, 5): "2x3"}
+
+
+def check_zones(errors):
+    src = open(RENDERER.replace("WidgetRenderer", "ZonesWidget")).read()
+    kinds = [(m[1], f"{m[2]}x{m[3]}", float(m[4]), float(m[5])) for m in ZKIND.finditer(src)]
+    if len(kinds) != 12:
+        errors.append(f"zones: parsed {len(kinds)} kinds, expected 12")
+    for layout, need in {"zones_root": {"rows", "update"}, "zones_row": {"row"}, "zones_preview": {"rows"},
+                         "zone_cell": {"zone", "card", "icon", "words", "title", "clock", "line"}}.items():
+        missing = need - ids_in(os.path.join(LAYOUTS, layout + ".xml"))
+        if missing:
+            errors.append(f"{layout}: missing {sorted(missing)}")
+    for row_h in ROW_HEIGHTS:
+        for (cw, ch), want in ZGRID.items():
+            W, H = CELL_W[cw], row_h * ch
+            fits = sorted((((W - k[2]) ** 2 + (H - k[3]) ** 2), k[1], k[0]) for k in kinds if k[2] <= W and k[3] <= H)
+            got = fits[0][1] if fits else "1x1"
+            if got != want and not ((cw, ch, row_h) == (4, 4, 70) and got == "3x2"):  # short rows: wide is right
+                errors.append(f"zones, rows {row_h}: {cw}×{ch} got {got}, expected {want}")
 
 
 def check_grid(kinds, row_h, errors):

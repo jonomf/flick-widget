@@ -27,7 +27,7 @@ class FlickAccessibility : AccessibilityService() {
         val cls = e.className?.toString() ?: return
         // Only full app screens (activities) count, not pop-ups, the keyboard or the shade.
         val isActivity = runCatching { packageManager.getActivityInfo(ComponentName(pkg, cls), 0) }.isSuccess
-        if (isActivity) SpotService.instance?.onAppInFront(pkg)
+        if (isActivity) SpotService.instance?.onAppInFront(pkg, cls)
     }
 
     override fun onInterrupt() {}

@@ -47,7 +47,11 @@ object Doing {
         val lock: Boolean,
         val groups: List<Group>,
         val spare: List<Pick>,
+        /** The last feeling noted today, if Now says. */
+        val mood: Mood? = null,
     )
+    /** [face]: 1 (frown) to 5 (smile). */
+    class Mood(val face: Int, val name: String, val at: Long)
 
     // ---------------------------------------------------------------- reading Now's ring
 
@@ -84,7 +88,10 @@ object Doing {
                     else -> null
                 }
             }.distinct().take(2)
-            Ring(o.optLong("at"), on, up, o.optBoolean("lock", false), groups, spare)
+            val mood = o.optJSONObject("mood")?.let { m ->
+                m.optInt("face").takeIf { it in 1..5 }?.let { Mood(it, m.optString("name"), m.optLong("at")) }
+            }
+            Ring(o.optLong("at"), on, up, o.optBoolean("lock", false), groups, spare, mood)
         }.getOrNull()
     }
 

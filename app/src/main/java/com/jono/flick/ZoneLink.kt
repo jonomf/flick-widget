@@ -1,0 +1,120 @@
+package com.jono.flick
+
+import android.app.ActivityOptions
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Rect
+import android.os.Build
+
+/**
+ * Talking to the apps behind the zones (docs/ZONES.md). Their rings come in through [ZoneReceiver];
+ * picks go out by opening the app's own FLICK_PICK screen (it may need to ask something), and only if
+ * the installed app is signed with its pinned certificate.
+ */
+object ZoneLink {
+    private fun bytes(hex: String) = ByteArray(hex.length / 2) { hex.substring(it * 2, it * 2 + 2).toInt(16).toByte() }
+
+    fun genuine(ctx: Context, p: Zones.Provider): Boolean = runCatching {
+        ctx.packageManager.hasSigningCertificate(p.pkg, bytes(p.cert), PackageManager.CERT_INPUT_SHA256)
+    }.getOrDefault(false)
+
+    /** Asks the zone's app how it stands now. */
+    fun request(ctx: Context, z: Zone) {
+        val app = ctx.applicationContext
+        if (z == Zone.NOW || z == Zone.FEEL) {
+            NowLink.requestRing(app)
+            return
+        }
+        val p = Zones.provider(z) ?: return
+        Thread {
+            runCatching { if (genuine(app, p)) app.sendBroadcast(Intent(p.requestAction).setPackage(p.pkg)) }
+        }.apply { priority = Thread.NORM_PRIORITY - 1 }.start()
+    }
+
+    fun requestAll(ctx: Context) = listOf(Zone.NOW, Zone.MOMMA, Zone.MEDIA).forEach { request(ctx, it) }
+
+    /** Does what was picked. False when the app isn't there (any more). */
+    fun pick(ctx: Context, a: Slot.Act): Boolean {
+        val p = Zones.provider(a.zone) ?: return false
+        if (!genuine(ctx, p)) return false
+        val i = Intent(p.pickAction).setPackage(p.pkg)
+            .putExtra(Zones.EXTRA_KEY, a.key).putExtra(Zones.EXTRA_AT, System.currentTimeMillis())
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
+        val opts = if (Build.VERSION.SDK_INT >= 34) ActivityOptions.makeBasic().setShareIdentityEnabled(true).toBundle() else null
+        return runCatching { ctx.startActivity(i, opts) }.isSuccess
+    }
+
+    fun sent(ctx: Context, z: Zone): Zones.Sent? = Zones.parse(z, Store.zone(ctx, z))
+
+    /** The view that draws and handles [z]'s ring, for the widget's screen and the touch layer alike. */
+    fun view(ui: Context, z: Zone, l: FlickView.Listener): FlickView {
+        val nowRing = if (z == Zone.NOW || z == Zone.FEEL || z == Zone.ALL) Doing.parse(Store.nowRing(ui)) else null
+        fun missing(what: String) = FlickView(ui, Slot.Folder(z.title), l).apply { useFixed(listOf(what, "isn't", "connected")) }
+        return when (z) {
+            Zone.APPS -> FlickView(ui, Store.menu(ui), l)
+            Zone.NOW -> if (nowRing == null) missing("Now") else FlickView(ui, Slot.Folder("Now"), l).apply { useNowOnly(nowRing) }
+            Zone.FEEL -> if (nowRing == null) missing("Now") else FlickView(ui, Slot.Folder("Feeling"), l).apply { useFeelOnly() }
+            Zone.ALL -> {
+                val apps = Store.menu(ui)
+                FlickView(ui, apps, l).apply {
+                    useEverything(Zones.everything(nowRing, apps, Zones.PROVIDERS.associate { it.zone to sent(ui, it.zone) }), nowRing)
+                }
+            }
+            Zone.MOMMA, Zone.MEDIA -> {
+                val s = sent(ui, z)
+                if (s == null) missing(z.title)
+                else FlickView(ui, s.ring, l).apply { useFixed(listOf(s.state.title, s.state.line).filter { it.isNotBlank() }) }
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- where the zones are
+
+    const val EXTRA_CELL = "zone_cell"
+    const val EXTRA_COLS = "zone_cols"
+    const val EXTRA_ROWS = "zone_rows"
+
+    /** A tap on the zones widget: it's showing right now, and this is where that cell is. */
+    fun tapped(ctx: Context, i: Intent) {
+        val cell = i.getIntExtra(EXTRA_CELL, -1)
+        val b: Rect = i.sourceBounds ?: return
+        if (cell < 0) return
+        val cols = i.getIntExtra(EXTRA_COLS, 1)
+        val rows = i.getIntExtra(EXTRA_ROWS, 1)
+        val slop = (8 * ctx.resources.displayMetrics.density).toInt()
+        val screen = ctx.getSystemService(android.view.WindowManager::class.java).maximumWindowMetrics.bounds
+        val g = ZoneGrid.from(
+            b.left, b.top, b.right, b.bottom, cell, cols, rows,
+            Zones.shown(Store.zoneOrder(ctx), cols * rows), screen.width(), screen.height(), slop,
+        ) ?: return
+        // A tap while the home screen is still zooming back in reads wrong: a new place has to be
+        // read twice in a row before it's believed (the first ever is taken as is).
+        val known = Store.zoneGrid(ctx)
+        val agrees = g.near(Store.zoneGridCand(ctx), slop)
+        Store.setZoneGridCand(ctx, g)
+        if (known != null && !g.near(known, slop) && !agrees) return
+        Store.setZoneGrid(ctx, g)
+        SpotService.instance?.zonesTapped()
+    }
+}
+
+/** An app's zone, ready-made. Only apps holding Flick's ZONE permission (certificates in values/now.xml). */
+class ZoneReceiver : BroadcastReceiver() {
+    override fun onReceive(ctx: Context, i: Intent) {
+        if (i.action != Zones.ACTION_ZONE) return
+        val zone = Zone.of(i.getStringExtra(Zones.EXTRA_ZONE)) ?: return
+        val p = Zones.provider(zone) ?: return
+        if (Build.VERSION.SDK_INT >= 34) {
+            val from = sentFromPackage
+            if (from != null && from != p.pkg) return // each app only its own zone
+        }
+        val json = i.getStringExtra(Zones.EXTRA_JSON) ?: return
+        val fresh = Zones.parse(zone, json) ?: return
+        val old = ZoneLink.sent(ctx, zone)
+        if (old != null && old.at > fresh.at) return
+        Store.setZone(ctx, zone, json)
+        ZonesWidget.renderAll(ctx)
+    }
+}

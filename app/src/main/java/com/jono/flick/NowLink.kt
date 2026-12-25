@@ -88,5 +88,6 @@ class RingReceiver : BroadcastReceiver() {
         Store.setNowRing(ctx, json)
         NowLink.onRing?.invoke(ring)
         SpotService.instance?.ringChanged() // the Now spot shows what's on
+        ZonesWidget.renderAll(ctx)
     }
 }

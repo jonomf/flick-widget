@@ -96,6 +96,7 @@ object Store {
             .apply { if (s.photo != null) put("photo", s.photo) }
         is Slot.Contact -> JSONObject().put("contact", s.name).put("number", s.number).put("action", s.action)
             .apply { if (s.photo != null) put("photo", s.photo) }
+        is Slot.Act -> JSONObject() // another app's, never saved
         is Slot.Folder -> JSONObject().put("folder", s.name).put("slots", JSONArray().apply {
             s.slots.forEach { put(if (it == null) JSONObject.NULL else toJson(it)) }
         })
@@ -207,8 +208,28 @@ object Store {
     fun lockMode(ctx: Context): Int = prefs(ctx).getInt("lock_mode", LOCK_OFF)
     fun setLockMode(ctx: Context, v: Int) = prefs(ctx).edit().putInt("lock_mode", v).apply()
 
-    /** The background service is needed for the spot or the lock screen pad. */
-    fun serviceWanted(ctx: Context) = spotOn(ctx) || lockMode(ctx) != LOCK_OFF
+    /** The background service is needed for the spot, the lock screen pad or swiping on the zones. */
+    fun serviceWanted(ctx: Context) = spotOn(ctx) || lockMode(ctx) != LOCK_OFF || zoneSwipe(ctx)
+
+    // ---------------------------------------------------------------- zones
+
+    /** Swipe on the zones widget without tapping it first (needs the touch layer). */
+    fun zoneSwipe(ctx: Context): Boolean = prefs(ctx).getBoolean("zone_swipe", false)
+    fun setZoneSwipe(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean("zone_swipe", v).apply()
+
+    fun zoneOrder(ctx: Context): List<Zone> = Zones.parseOrder(prefs(ctx).getString("zone_order", null))
+    fun setZoneOrder(ctx: Context, v: List<Zone>) =
+        prefs(ctx).edit().putString("zone_order", v.joinToString(",") { it.id }).apply()
+
+    /** What an app last handed over for its zone (JSON, as sent). */
+    fun zone(ctx: Context, z: Zone): String? = prefs(ctx).getString("zone_" + z.id, null)
+    fun setZone(ctx: Context, z: Zone, json: String) = prefs(ctx).edit().putString("zone_" + z.id, json).apply()
+
+    /** Where the zones are on screen; [cand] is a reading that still has to be seen twice. */
+    fun zoneGrid(ctx: Context): ZoneGrid? = ZoneGrid.decode(prefs(ctx).getString("zone_grid", null))
+    fun setZoneGrid(ctx: Context, g: ZoneGrid) = prefs(ctx).edit().putString("zone_grid", g.encode()).apply()
+    fun zoneGridCand(ctx: Context): ZoneGrid? = ZoneGrid.decode(prefs(ctx).getString("zone_grid_cand", null))
+    fun setZoneGridCand(ctx: Context, g: ZoneGrid) = prefs(ctx).edit().putString("zone_grid_cand", g.encode()).apply()
 
     /** Keep the spot exactly over the widget's centre (follows the widget as you use it). */
     fun spotAuto(ctx: Context): Boolean = prefs(ctx).getBoolean("spot_auto", true)
@@ -279,6 +300,7 @@ object Store {
         is Slot.Contact -> "contact:" + s.number + ":" + s.action
         is Slot.Link -> "link:" + s.url
         is Slot.Folder -> "folder:" + s.name
+        is Slot.Act -> "act:" + s.zone.id + ":" + s.key
     }
 
     /** Anything opened through Flick (apps, people, links), newest first, with when. */
@@ -291,7 +313,7 @@ object Store {
     }
 
     fun addNode(ctx: Context, s: Slot) {
-        if (s is Slot.Folder) return
+        if (s is Slot.Folder || s is Slot.Act) return
         val k = key(s)
         val list = listOf(s to System.currentTimeMillis()) + nodes(ctx).filter { key(it.first) != k }
         val arr = JSONArray()

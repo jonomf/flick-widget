@@ -21,6 +21,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
 import android.provider.Settings
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
@@ -55,6 +56,11 @@ class SpotService : Service(), FlickView.Listener {
     private var layerParams: WindowManager.LayoutParams? = null
     private var moving = false
     private var homeShown = true
+
+    // Swiping on the zones widget (its touch layer; see ZoneArm for when it listens).
+    private val arm = ZoneArm()
+    private var pad: ZonePad? = null
+    private var sentinel: View? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -100,6 +106,7 @@ class SpotService : Service(), FlickView.Listener {
         } else {
             removeSpots()
         }
+        syncZones()
         startHomeWatch()
         return START_STICKY
     }
@@ -112,6 +119,7 @@ class SpotService : Service(), FlickView.Listener {
         runCatching { unregisterReceiver(screen) }
         closeLayer()
         removeSpots()
+        removeZones()
         super.onDestroy()
     }
 
@@ -184,8 +192,9 @@ class SpotService : Service(), FlickView.Listener {
     }
 
     private fun updateSpotVisibility() {
-        val show = (homeShown && !covered) || moving || layer != null
+        val show = ((homeShown || !Store.spotHomeOnly(this)) && !covered) || moving || layer != null
         spots.values.forEach { it.visibility = if (show) View.VISIBLE else View.GONE }
+        updatePad()
     }
 
     private var covered = false
@@ -345,18 +354,33 @@ class SpotService : Service(), FlickView.Listener {
     // ---------------------------------------------------------------- the full-screen layer
 
     /** The spot whose finger is drawing. */
-    private var drawing: SpotView? = null
+    private var drawing: View? = null
 
     private fun openLayer(role: Role): FlickView? {
         layer?.let { return it }
-        val v = FlickView(android.view.ContextThemeWrapper(this, R.style.Overlay), Store.menu(this), this)
-        v.spotMode = true
+        val v = FlickView(overlayContext(), Store.menu(this), this)
         // Now's wheel first, from its last ring (cached; never wait for Now), and a fresh one in the background.
         if (role == Role.NOW || (role == Role.ONE && Store.askDoing(this))) {
             v.useDoing(Doing.parse(Store.nowRing(this)))
             NowLink.requestRing(this)
             NowLink.onRing = { r -> if (layer === v) v.updateDoing(r) }
         }
+        return addLayer(v)
+    }
+
+    /** A zone's own ring. */
+    private fun openZone(z: Zone): FlickView? {
+        layer?.let { return it }
+        val v = ZoneLink.view(overlayContext(), z, this)
+        ZoneLink.request(this, z)
+        NowLink.onRing = if (z == Zone.NOW) { r -> if (layer === v) v.updateDoing(r) } else null
+        return addLayer(v)
+    }
+
+    private fun overlayContext() = android.view.ContextThemeWrapper(this, R.style.Overlay)
+
+    private fun addLayer(v: FlickView): FlickView? {
+        v.spotMode = true
         v.warmIcons()
         val p = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
@@ -407,6 +431,164 @@ class SpotService : Service(), FlickView.Listener {
         updateSpotVisibility()
     }
 
+    // ---------------------------------------------------------------- the zones
+
+    /**
+     * An unseen window exactly over the zones widget, there only while [ZoneArm] says so. The finger's
+     * whole stroke goes to the ring of the zone it landed on.
+     */
+    private inner class ZonePad(ctx: Context) : View(ctx) {
+        val params = WindowManager.LayoutParams(
+            0, 0,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.TRANSLUCENT,
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+            setFitInsetsTypes(0)
+            title = "Flick zones"
+        }
+        var grid: ZoneGrid? = null
+
+        override fun onTouchEvent(e: MotionEvent): Boolean {
+            if (e.actionMasked == MotionEvent.ACTION_DOWN) {
+                val g = grid ?: return false
+                val i = g.index(e.rawX, e.rawY) ?: return false
+                if (layer?.busy == false) closeLayer() // the last stroke's, about to go
+                if (layer != null) return true
+                val l = openZone(g.zones[i]) ?: return true
+                drawing = this
+                val (cx, cy) = g.centre(i)
+                l.beginFromSpot(toLayer(l, Recognizer.Pt(cx, cy)), raw(l, e).x, raw(l, e).y, e.eventTime)
+                return true
+            }
+            val l = layer?.takeIf { drawing === this } ?: return true
+            val copy = MotionEvent.obtain(e)
+            val off = layerOffset(l)
+            copy.offsetLocation(e.rawX - e.x - off.x, e.rawY - e.y - off.y)
+            l.onTouchEvent(copy)
+            copy.recycle()
+            if (e.actionMasked == MotionEvent.ACTION_UP || e.actionMasked == MotionEvent.ACTION_CANCEL) {
+                drawing = null
+                afterStroke()
+                updatePad()
+            }
+            return true
+        }
+    }
+
+    /**
+     * One pixel that only hears that a touch landed somewhere else (Android doesn't say where, for
+     * another app's window). Touches on Flick's own windows do come with a place: those don't count.
+     */
+    private inner class Sentinel(ctx: Context) : View(ctx) {
+        override fun onTouchEvent(e: MotionEvent): Boolean {
+            if (e.actionMasked == MotionEvent.ACTION_OUTSIDE && e.rawX == 0f && e.rawY == 0f) {
+                arm.outside(SystemClock.uptimeMillis())
+                updatePad()
+            }
+            return false
+        }
+    }
+
+    /** Adds, moves or removes the zones' touch layer. */
+    private fun syncZones() {
+        if (!Store.zoneSwipe(this)) {
+            removeZones()
+            return
+        }
+        if (sentinel == null) {
+            val s = Sentinel(this)
+            val p = WindowManager.LayoutParams(
+                1, 1,
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                    WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                    WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH,
+                PixelFormat.TRANSLUCENT,
+            ).apply { gravity = Gravity.TOP or Gravity.START }
+            if (runCatching { wm.addView(s, p) }.isSuccess) sentinel = s
+        }
+        updatePad()
+    }
+
+    private fun removeZones() {
+        pad?.let { runCatching { wm.removeView(it) } }
+        pad = null
+        sentinel?.let { runCatching { wm.removeView(it) } }
+        sentinel = null
+    }
+
+    /** Without hearing touches elsewhere ([sentinel]) the pad could get stuck over things: then never. */
+    private fun updatePad() {
+        val g = Store.zoneGrid(this)
+        val portrait = wm.currentWindowMetrics.bounds.let { it.height() >= it.width() }
+        val want = Store.zoneSwipe(this) && sentinel != null && g != null && portrait && zonesHome && arm.armed && !covered && !moving
+        val stroke = pad != null && drawing === pad
+        if (stroke) return // never pull the window from under a finger
+        if (!want || g == null) {
+            pad?.let { runCatching { wm.removeView(it) } }
+            pad = null
+            return
+        }
+        val v = pad ?: ZonePad(this)
+        v.grid = g
+        v.params.apply {
+            x = g.left
+            y = g.top
+            width = g.width
+            height = g.height
+        }
+        if (pad == null) {
+            if (runCatching { wm.addView(v, v.params) }.isSuccess) pad = v
+        } else {
+            runCatching { wm.updateViewLayout(v, v.params) }
+        }
+    }
+
+    /** The zones widget was tapped (so it's showing), and where it is may have changed. */
+    fun zonesTapped() {
+        if (FlickAccessibility.running) foreground = launcher
+        setZonesHome(true)
+        arm.widgetTapped()
+        updatePad()
+    }
+
+    private var zonesHome = false
+
+    /** The launcher itself is in front (not known: no). */
+    private fun setZonesHome(on: Boolean) {
+        if (zonesHome == on || (on && SystemClock.uptimeMillis() < leftUntil)) return
+        zonesHome = on
+        arm.home(on, SystemClock.uptimeMillis())
+        updatePad()
+    }
+
+    private var leftUntil = 0L
+
+    /** Something was just opened from a ring: take the touch layer off now, not when Android reports the app. */
+    fun leavingHome() {
+        if (!Store.zoneSwipe(this)) return
+        setZonesHome(false)
+        leftUntil = SystemClock.uptimeMillis() + LEAVE_MS
+        main.postDelayed({
+            // (Without the accessibility option the regular check does this.)
+            val km = getSystemService(android.app.KeyguardManager::class.java)
+            if (FlickAccessibility.running && foreground == launcher && !km.isKeyguardLocked) setZonesHome(true)
+        }, LEAVE_MS + 50)
+    }
+
+    /** The home screen app in use. (Other apps can be home screens too, even Settings; they don't count.) */
+    private val launcher: String? by lazy {
+        packageManager.resolveActivity(
+            Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), android.content.pm.PackageManager.MATCH_DEFAULT_ONLY,
+        )?.activityInfo?.packageName
+    }
+
     // ---------------------------------------------------------------- FlickView.Listener
 
     override fun onLaunch(app: Slot, route: List<String>, x: Float, y: Float) {
@@ -414,6 +596,7 @@ class SpotService : Service(), FlickView.Listener {
         val feelAt = layer?.takeIf { it.wantsFeel }?.ringAnchor
         closeLayer()
         if (Actions.run(this, app)) {
+            leavingHome()
             if (feelAt != null) runCatching { startActivity(FlickActivity.feelIntent(this, feelAt, app.label)) }
             Store.addNode(this, app)
             if (app is Slot.App) Store.addRecent(this, app.pkg, app.label, route.joinToString(" › "))
@@ -466,16 +649,18 @@ class SpotService : Service(), FlickView.Listener {
 
     private val homeWatch = object : Runnable {
         override fun run() {
-            if (!Store.spotHomeOnly(this@SpotService) || FlickAccessibility.running ||
+            if (!(Store.spotHomeOnly(this@SpotService) || Store.zoneSwipe(this@SpotService)) || FlickAccessibility.running ||
                 !RecentApps.hasAccess(this@SpotService)
             ) {
                 if (!FlickAccessibility.running) main.post { setHome(true) }
                 return
             }
-            runCatching { currentApp() }.getOrNull()?.let { foreground = it }
+            val front = runCatching { currentApp() }.getOrNull()
+            if (front != null) foreground = front
             val km = getSystemService(android.app.KeyguardManager::class.java)
             val home = !km.isKeyguardLocked && isHome(foreground)
-            main.post { setHome(home) }
+            val zones = !km.isKeyguardLocked && foreground == launcher
+            main.post { setHome(home); setZonesHome(zones) }
             watcher.postDelayed(this, 700)
         }
     }
@@ -508,11 +693,14 @@ class SpotService : Service(), FlickView.Listener {
     private fun isHome(pkg: String?) = pkg == null || pkg in homePkgs || pkg == packageName
 
     /** From the accessibility option: an app's screen came to the front. */
-    fun onAppInFront(pkg: String) {
-        if (!Store.spotHomeOnly(this)) return
+    fun onAppInFront(pkg: String, cls: String) {
+        if (!Store.spotHomeOnly(this) && !Store.zoneSwipe(this)) return
         foreground = pkg
         val km = getSystemService(android.app.KeyguardManager::class.java)
         setHome(!km.isKeyguardLocked && isHome(pkg))
+        // See-through screens that open over the home screen for a moment aren't leaving it.
+        if (cls.endsWith(".FlickActivity") || cls.endsWith(".FlickPickActivity") || cls.endsWith(".LaunchActivity")) return
+        setZonesHome(!km.isKeyguardLocked && pkg == launcher)
     }
 
     private fun setHome(v: Boolean) {
@@ -537,8 +725,14 @@ class SpotService : Service(), FlickView.Listener {
                     if (Store.lockMode(c) == Store.LOCK_PICK_FIRST && km.isKeyguardLocked) openPad()
                 }
                 // Just unlocked: the pad right after (the other lock screen setting).
-                Intent.ACTION_USER_PRESENT -> if (Store.lockMode(c) == Store.LOCK_UNLOCK_FIRST) openPad()
-                else -> watcher.removeCallbacks(homeWatch)
+                Intent.ACTION_USER_PRESENT -> {
+                    if (FlickAccessibility.running && foreground == launcher) setZonesHome(true)
+                    if (Store.lockMode(c) == Store.LOCK_UNLOCK_FIRST) openPad()
+                }
+                else -> {
+                    watcher.removeCallbacks(homeWatch)
+                    setZonesHome(false)
+                }
             }
         }
     }
@@ -564,7 +758,13 @@ class SpotService : Service(), FlickView.Listener {
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         return Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_fg)
-            .setContentTitle(if (Store.spotOn(this)) "Flick touch spot is on" else "Flick lock screen pad is on")
+            .setContentTitle(
+                when {
+                    Store.spotOn(this) -> "Flick touch spot is on"
+                    Store.zoneSwipe(this) -> "Swiping on Flick's zones is on"
+                    else -> "Flick lock screen pad is on"
+                },
+            )
             .setContentIntent(open)
             .setOngoing(true)
             .addAction(Notification.Action.Builder(null, "Move spot", action(ACTION_MOVE, 1)).build())
@@ -577,6 +777,8 @@ class SpotService : Service(), FlickView.Listener {
         /** Hold the spot this long without moving to move it (the ring shows earlier, at the hold time). */
         private const val LONG_PRESS_MS = 900L
         private const val CHANNEL = "spot"
+        /** How long an app opened from a ring may take to come up. */
+        private const val LEAVE_MS = 1500L
         const val ACTION_MOVE = "com.jono.flick.MOVE_SPOT"
         const val ACTION_OFF = "com.jono.flick.SPOT_OFF"
 

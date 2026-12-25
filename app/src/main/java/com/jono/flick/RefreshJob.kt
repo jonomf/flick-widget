@@ -11,6 +11,7 @@ import android.content.Context
 class RefreshJob : JobService() {
     override fun onStartJob(params: JobParameters?): Boolean {
         runCatching { WidgetRenderer.renderAll(this) }
+        runCatching { ZoneLink.requestAll(this) } // zones: ask each app how it stands
         return false
     }
 
@@ -29,6 +30,14 @@ class RefreshJob : JobService() {
             )
         }
 
-        fun cancel(ctx: Context) = ctx.getSystemService(JobScheduler::class.java).cancel(ID)
+        /** The last Flick widget of one kind was removed: stop, unless the other kind is still there. */
+        fun cancelIfUnused(ctx: Context) {
+            val mgr = android.appwidget.AppWidgetManager.getInstance(ctx)
+            val any = listOf(FlickWidget::class.java, ZonesWidget::class.java)
+                .any { mgr.getAppWidgetIds(ComponentName(ctx, it)).isNotEmpty() }
+            if (!any) cancel(ctx)
+        }
+
+        private fun cancel(ctx: Context) = ctx.getSystemService(JobScheduler::class.java).cancel(ID)
     }
 }

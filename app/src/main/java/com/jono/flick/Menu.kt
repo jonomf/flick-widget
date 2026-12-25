@@ -49,6 +49,12 @@ sealed class Slot {
 
 
     /**
+     * Something another app does when picked (a zone's ring, docs/ZONES.md): Flick sends its [key] back.
+     * Never saved in the menu. [art] is a picture's address, drawn instead of [glyph].
+     */
+    class Act(val zone: Zone, val key: String, override val label: String, val glyph: String, val art: String? = null) : Slot()
+
+    /**
      * [answer] and [glyph] are only for the "what are you doing?" rings (built from Now's ring, never
      * saved): an answer folder is an answer in its own right, and its slots are the app ring, so a
      * flick can go straight on from the answer into an app. [glyph] is drawn in its bubble.
@@ -94,7 +100,7 @@ fun Slot.Folder.appPaths(): Map<String, List<List<Int>>> {
             when (s) {
                 is Slot.App -> out.getOrPut(s.pkg) { mutableListOf() } += base + i
                 is Slot.Folder -> walk(s, base + i)
-                is Slot.Contact, is Slot.Link, null -> {}
+                is Slot.Contact, is Slot.Link, is Slot.Act, null -> {}
             }
         }
     }

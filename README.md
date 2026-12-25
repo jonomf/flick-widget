@@ -29,6 +29,12 @@ Now's certificate): in the middle of the screen's width, level with the button.
 one. The top one opens Now's wheel and shows what's on; the bottom one goes straight to the apps. Hold
 either to drag both; the space between them is a setting.
 
+## Zones
+
+A second widget, **Flick zones**, fills most of a home screen: Now, Feeling, Momma, Media, Apps and Everything, each
+showing how it stands and opening its own ring in place. The dots around a zone's symbol are the directions its ring
+has. Settings → Zones turns on swiping without a tap first and sets the order. How other apps plug in: `docs/ZONES.md`.
+
 Widgets can't track drags (the launcher owns the touch), so the widget opens a see-through
 full-screen activity centred on the widget (`FlickActivity`), which does the gesture work.
 

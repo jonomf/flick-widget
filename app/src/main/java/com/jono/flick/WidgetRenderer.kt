@@ -21,7 +21,7 @@ class FlickWidget : AppWidgetProvider() {
     override fun onAppWidgetOptionsChanged(ctx: Context, mgr: AppWidgetManager, id: Int, opts: Bundle) =
         WidgetRenderer.renderAll(ctx)
 
-    override fun onDisabled(ctx: Context) = RefreshJob.cancel(ctx)
+    override fun onDisabled(ctx: Context) = RefreshJob.cancelIfUnused(ctx)
 }
 
 /**
@@ -91,6 +91,7 @@ object WidgetRenderer {
      * main thread is what makes Android say "Flick isn't responding".
      */
     fun renderAll(ctx: Context) {
+        ZonesWidget.renderAll(ctx)
         if (Thread.currentThread().name == WORKER) {
             renderNow(ctx)
         } else {
@@ -245,7 +246,7 @@ object WidgetRenderer {
             val pi = when (s) {
                 is Slot.App -> mutable(ctx, off + 100 + i, cell(LaunchActivity.intent(ctx, s.pkg, s.label, "")))
                 is Slot.Folder -> mutable(ctx, off + 200 + i, cell(FlickActivity.intent(ctx, listOf(i))))
-                is Slot.Contact, is Slot.Link -> mutable(ctx, off + 700 + i, cell(LaunchActivity.slotIntent(ctx, s)))
+                is Slot.Contact, is Slot.Link, is Slot.Act -> mutable(ctx, off + 700 + i, cell(LaunchActivity.slotIntent(ctx, s)))
             }
             rv.setOnClickPendingIntent(CELL[c], pi)
         }
@@ -295,7 +296,7 @@ object WidgetRenderer {
     }
 
     /** Update symbol when the Widget Updater reports a newer build. Tap: update. */
-    private fun bindUpdate(ctx: Context, rv: RemoteViews) {
+    fun bindUpdate(ctx: Context, rv: RemoteViews) {
         val updater = if (UpdateStatus.available(ctx)) UpdateStatus.updaterIntent(ctx) else null
         if (updater != null) {
             rv.setViewVisibility(R.id.update, View.VISIBLE)

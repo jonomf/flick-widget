@@ -138,6 +138,47 @@ object Icons {
         }
     }
 
+    /** Another app's item: its picture in a circle, or its symbol on a disc. */
+    private fun drawAct(ctx: Context, c: Canvas, s: Slot.Act, x: Float, y: Float, size: Float) {
+        val cx = x + size / 2
+        val cy = y + size / 2
+        val art = s.art?.let { art(ctx, it, size.toInt()) }
+        if (art != null) {
+            drawRound(c, art, cx, cy, size / 2)
+            return
+        }
+        c.drawCircle(cx, cy, size / 2, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ctx.getColor(R.color.folder_bg) })
+        val t = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = ctx.getColor(R.color.btn_text)
+            textAlign = Paint.Align.CENTER
+            textSize = size * 0.5f
+        }
+        c.drawText(s.glyph, cx, cy - (t.ascent() + t.descent()) / 2, t)
+    }
+
+    /** [bmp] filling a circle. */
+    fun drawRound(c: Canvas, bmp: Bitmap, cx: Float, cy: Float, r: Float) {
+        val shader = BitmapShader(bmp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+        val scale = 2 * r / minOf(bmp.width, bmp.height)
+        shader.setLocalMatrix(Matrix().apply {
+            setScale(scale, scale)
+            postTranslate(cx - bmp.width * scale / 2, cy - bmp.height * scale / 2)
+        })
+        c.drawCircle(cx, cy, r, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { this.shader = shader })
+    }
+
+    /** A picture another app offers by address (a cover), about [px] big. Not on the main thread. */
+    fun art(ctx: Context, uri: String, px: Int): Bitmap? = runCatching {
+        val u = android.net.Uri.parse(uri)
+        if (u.scheme != "content") return@runCatching null
+        fun <T> open(f: (java.io.InputStream) -> T): T? = ctx.contentResolver.openInputStream(u)?.use(f)
+        val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        open { BitmapFactory.decodeStream(it, null, o) }
+        var n = 1
+        while (minOf(o.outWidth, o.outHeight) / (n * 2) >= px.coerceAtLeast(1)) n *= 2
+        open { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = n }) }
+    }.getOrNull()
+
     /** Square bitmap of [px] for a slot. Folders: a tinted disc with up to 4 of their items inside. */
     fun bitmap(ctx: Context, slot: Slot, px: Int): Bitmap {
         val b = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
@@ -155,6 +196,7 @@ object Icons {
                 val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ctx.getColor(R.color.btn_bg) }
                 c.drawCircle(x + size / 2, y + size / 2, size / 2, p)
             }
+            is Slot.Act -> drawAct(ctx, c, slot, x, y, size)
             is Slot.Contact -> drawContact(ctx, c, slot, x, y, size, badge = true)
             is Slot.Link -> drawLink(ctx, c, slot, x, y, size, badge = true)
             is Slot.Folder -> {
@@ -184,6 +226,7 @@ object Icons {
                         }
                         is Slot.Contact -> drawContact(ctx, c, s, ix - mini / 2, iy - mini / 2, mini, badge = false)
                         is Slot.Link -> drawLink(ctx, c, s, ix - mini / 2, iy - mini / 2, mini, badge = false)
+                        is Slot.Act -> drawAct(ctx, c, s, ix - mini / 2, iy - mini / 2, mini)
                         null -> {} // empty spots aren't shown in the preview
                     }
                 }

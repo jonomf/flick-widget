@@ -85,7 +85,9 @@ class MainActivity : Activity() {
             setOnClickListener { startActivity(Intent(this@MainActivity, MapActivity::class.java)) }
         })
         col.addView(Button(this).apply { text = "Try it here"; setOnClickListener { startActivity(FlickActivity.intent(this@MainActivity)) } })
-        col.addView(Button(this).apply { text = "Add the widget"; setOnClickListener { pinWidget() } })
+        col.addView(Button(this).apply { text = "Add the widget"; setOnClickListener { pinWidget(FlickWidget::class.java) } })
+
+        addZones(col)
 
         // --- Menu editor ---
         col.addView(heading("Menu"))
@@ -349,6 +351,7 @@ class MainActivity : Activity() {
         undoReplaceButton.visibility = if (Store.hasSnapshot(this)) View.VISIBLE else View.GONE
         SpotService.sync(this)
         showSpotState()
+        showZones()
         val usage = RecentApps.hasAccess(this)
         usageStatus.text = if (usage) {
             "✓ Usage access is on: the app picker starts with the 3 apps you used last."
@@ -375,6 +378,92 @@ class MainActivity : Activity() {
             !hasUpdater -> "Get Widget Updater"
             latest > build -> "Update now"
             else -> "Open Widget Updater"
+        }
+    }
+
+    // ---------------------------------------------------------------- zones
+
+    private lateinit var zoneStatus: TextView
+    private lateinit var zoneSwitch: Switch
+    private lateinit var zoneOrder: LinearLayout
+
+    private fun addZones(col: LinearLayout) {
+        col.addView(heading("Zones"))
+        col.addView(body(
+            "A widget for most of a home screen: Now, feeling, Momma, media, apps and everything. Each zone shows how " +
+                "it stands; the dots around it are the directions you can go. Tap one, then flick, for that zone's own ring.",
+        ))
+        col.addView(Button(this).apply {
+            text = "Add the zones widget"
+            setOnClickListener { pinWidget(ZonesWidget::class.java) }
+        })
+        zoneSwitch = Switch(this).apply {
+            text = "Swipe on the zones without tapping first"
+            setPadding(0, dp(6), 0, dp(6))
+        }
+        col.addView(zoneSwitch)
+        zoneStatus = body("")
+        col.addView(zoneStatus)
+        col.addView(body("Order (top left first; tap one to move it up):"))
+        zoneOrder = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        col.addView(zoneOrder)
+    }
+
+    private fun setZoneSwipe(on: Boolean) {
+        Store.setZoneSwipe(this, on)
+        if (on && !android.provider.Settings.canDrawOverlays(this)) {
+            AlertDialog.Builder(this)
+                .setTitle("Let Flick feel swipes on the zones")
+                .setMessage(
+                    "Widgets only get taps, never swipes. So Flick lays an unseen touch layer over the zones widget. " +
+                        "Android calls this \"Display over other apps\". It's there only while the home screen is showing, " +
+                        "and goes away when you touch anything outside the zones.\n\n" +
+                        "To stay instant, Flick keeps running quietly, with a silent notification you can hide.",
+                )
+                .setPositiveButton("Open setting") { _, _ -> startActivity(SpotService.overlaySettings(this)) }
+                .setNegativeButton("Not now") { _, _ -> Store.setZoneSwipe(this, false); showZones() }
+                .show()
+        } else if (on && !RecentApps.hasAccess(this) && !FlickAccessibility.enabled(this)) {
+            RecentApps.openSettings(this)
+        }
+        SpotService.sync(this)
+        showZones()
+    }
+
+    private fun showZones() {
+        val on = Store.zoneSwipe(this)
+        zoneSwitch.setOnCheckedChangeListener(null)
+        zoneSwitch.isChecked = on
+        zoneSwitch.setOnCheckedChangeListener { _, v -> setZoneSwipe(v) }
+        zoneStatus.text = when {
+            !on -> "Off: tap a zone, then flick. On: the first touch already counts, like the touch spot."
+            !android.provider.Settings.canDrawOverlays(this) -> "Needs \"Display over other apps\" for Flick. Turn the switch off and on to open the setting."
+            !RecentApps.hasAccess(this) && !FlickAccessibility.enabled(this) ->
+                "Needs usage access (or the accessibility option under Touch spot) to know when the home screen is showing. Until then: tap, then flick."
+            Store.zoneGrid(this) == null -> "✓ On. Tap any zone once, so Flick learns where the widget is."
+            else -> "✓ On. Swipe starting on a zone. After you change page or open the app drawer, the first go is tap, then flick; " +
+                "after that it's swipes again. To turn pages, or to long-press the widget, touch outside the zones first."
+        }
+        zoneOrder.removeAllViews()
+        val order = Store.zoneOrder(this)
+        order.forEachIndexed { i, z ->
+            zoneOrder.addView(Button(this).apply {
+                text = "${i + 1}. ${z.title}"
+                isAllCaps = false
+                isEnabled = i > 0
+                setOnClickListener {
+                    val next = order.toMutableList()
+                    next.add(i - 1, next.removeAt(i))
+                    Store.setZoneOrder(this@MainActivity, next)
+                    // Same places, new zones in them.
+                    Store.zoneGrid(this@MainActivity)?.let { g ->
+                        Store.setZoneGrid(this@MainActivity, g.copy(zones = Zones.shown(next, g.cols * g.rows)))
+                    }
+                    ZonesWidget.renderAll(this@MainActivity)
+                    SpotService.sync(this@MainActivity)
+                    showZones()
+                }
+            })
         }
     }
 
@@ -718,10 +807,10 @@ class MainActivity : Activity() {
         dwellButton.text = "Hold to show the menu: $next ms (tap to change)"
     }
 
-    private fun pinWidget() {
+    private fun pinWidget(widget: Class<*>) {
         val mgr = getSystemService(AppWidgetManager::class.java)
         if (mgr.isRequestPinAppWidgetSupported) {
-            mgr.requestPinAppWidget(ComponentName(this, FlickWidget::class.java), null, null)
+            mgr.requestPinAppWidget(ComponentName(this, widget), null, null)
         } else {
             Toast.makeText(this, "Long-press your home screen → Widgets → Flick", Toast.LENGTH_LONG).show()
         }

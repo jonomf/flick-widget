@@ -18,6 +18,17 @@
 
     <!-- Now (com.jono.nowwidget) sends its "what are you doing?" ring with this: granted only to apps
          signed with Now's certificate (pinned in res/values/now.xml). -->
+    <!-- Zones (docs/ZONES.md): picks go to these apps' own screens, which only Flick may open. -->
+    <uses-permission android:name="com.jono.mommawidget.permission.FLICK" />
+    <uses-permission android:name="com.jono.audiobookwidget.permission.FLICK" />
+
+    <!-- Apps with a zone hand it over with this: granted only to the certificates in res/values/now.xml. -->
+    <permission
+        android:name="com.jono.flick.permission.ZONE"
+        android:knownCerts="@array/zone_certs"
+        android:label="Send Flick a zone"
+        android:protectionLevel="signature|knownSigner" />
+
     <permission
         android:name="com.jono.flick.permission.RING"
         android:knownCerts="@array/now_certs"
@@ -27,6 +38,9 @@
     <queries>
         <!-- Now: its ring comes first when it's installed. -->
         <package android:name="com.jono.nowwidget" />
+        <!-- The apps behind the zones. -->
+        <package android:name="com.jono.mommawidget" />
+        <package android:name="com.jono.audiobookwidget" />
         <intent>
             <action android:name="com.jono.nowwidget.action.NOTE" />
         </intent>
@@ -145,6 +159,18 @@
             </intent-filter>
         </activity-alias>
 
+        <!-- An app's own widget, shown as its ring, opens that ring here. -->
+        <activity-alias
+            android:name=".ZoneWheel"
+            android:exported="true"
+            android:permission="com.jono.flick.permission.ZONE"
+            android:targetActivity=".FlickActivity">
+            <intent-filter>
+                <action android:name="com.jono.flick.action.ZONE_WHEEL" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity-alias>
+
         <!-- Widget shortcut taps: invisible, opens the app, closes. -->
         <activity
             android:name=".LaunchActivity"
@@ -172,6 +198,16 @@
             android:permission="com.jono.flick.permission.RING">
             <intent-filter>
                 <action android:name="com.jono.flick.action.RING" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Zones from other apps (see ZoneLink.kt). -->
+        <receiver
+            android:name=".ZoneReceiver"
+            android:exported="true"
+            android:permission="com.jono.flick.permission.ZONE">
+            <intent-filter>
+                <action android:name="com.jono.flick.action.ZONE" />
             </intent-filter>
         </receiver>
 
@@ -228,6 +264,17 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_info" />
+        </receiver>
+        <receiver
+            android:name=".ZonesWidget"
+            android:exported="false"
+            android:label="@string/zones_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/zones_info" />
         </receiver>
         <!-- App-icon long-press "Claude session" shortcut (ClaudeLink.syncShortcut) opens this. -->
         <activity

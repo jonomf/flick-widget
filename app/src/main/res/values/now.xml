@@ -4,4 +4,9 @@
     <string-array name="now_certs" translatable="false">
         <item>4C87AE7C4427F5906EAC2B5C025C9F704CBA56BB0FBBE02E98817912DC2590B8</item>
     </string-array>
+    <!-- Apps that may hand Flick a zone: Momma Log, then Media. -->
+    <string-array name="zone_certs" translatable="false">
+        <item>3460D82974E34E39C503639DD955DA031D8D4009196E54D7FE22A9901CF742AA</item>
+        <item>3F89159BCC57A8125131B6D49511BE9D54010D77B560B7450EEEC2681D140579</item>
+    </string-array>
 </resources>

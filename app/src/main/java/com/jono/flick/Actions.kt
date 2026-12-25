@@ -31,12 +31,13 @@ object Actions {
                 )
             }.isSuccess
         }
+        if (item is Slot.Act) return ZoneLink.pick(ctx, item)
         val intent = when (item) {
             is Slot.App -> (if (Store.preferPanels(ctx)) panelIntent(ctx, item.pkg) else null)
                 ?: ctx.packageManager.getLaunchIntentForPackage(item.pkg)
             is Slot.Contact -> contactIntent(ctx, item)
             is Slot.Link -> linkIntent(ctx, item)
-            is Slot.Folder -> null
+            is Slot.Folder, is Slot.Act -> null
         }
         if (intent == null) {
             val why = if (item is Slot.App) "${item.label} isn't installed" else "Can't do that on this phone"

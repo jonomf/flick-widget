@@ -56,14 +56,17 @@ class FlickActivity : Activity(), FlickView.Listener {
             ?: i.getStringExtra(EXTRA_ASSIGN_PKG)?.let { Slot.App(it, i.getStringExtra(EXTRA_ASSIGN_LABEL) ?: it) }
         val feel = i.getBooleanExtra(EXTRA_FEEL, false)
         val pathIn = i.getIntArrayExtra(EXTRA_PATH)
+        // A zone (the zones widget, or an app's own widget shown as its ring): that ring and nothing else.
+        val zone = Zone.of(i.getStringExtra(Zones.EXTRA_ZONE))
         // From Now's widget: the doing ring straight away, whatever "Always start with the Now wheel" says.
         val wheel = i.action == Doing.ACTION_WHEEL
         // A folder tapped on the widget too: the doing ring, then that folder.
-        val front = !feel && assignApp == null && !i.hasExtra(EXTRA_EMPTY)
+        val front = zone == null && !feel && assignApp == null && !i.hasExtra(EXTRA_EMPTY)
         // "What are you doing?" first: from Now's last ring (cached; never wait for Now).
         val ask = front && (wheel || Store.askDoing(this))
         val ring = if (ask) Doing.parse(Store.nowRing(this)) else null
-        view = FlickView(this, Store.menu(this), this, assign = assignApp != null).apply {
+        view = if (zone != null) ZoneLink.view(this, zone, this)
+        else FlickView(this, Store.menu(this), this, assign = assignApp != null).apply {
             carry = assignApp
             locked = lockPad
             overLock = lockPad && getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked
@@ -74,13 +77,19 @@ class FlickActivity : Activity(), FlickView.Listener {
             val v0 = view
             NowLink.onRing = { r -> if (view === v0) v0.updateDoing(r) }
         }
+        if (zone != null) {
+            ZoneLink.request(this, zone) // a fresh one, in the background
+            ZoneLink.tapped(this, i)
+            val v0 = view
+            NowLink.onRing = if (zone == Zone.NOW) { r -> if (view === v0) v0.updateDoing(r) } else null
+        }
         view.warmIcons() // icon bitmaps in the background, ready before the ring shows
         root = FrameLayout(this).apply { addView(view, FrameLayout.LayoutParams(-1, -1)) }
         setContentView(root)
-        val (sx, sy) = if (wheel) 0f to wheelY(i.sourceBounds) else widgetCentre(i.sourceBounds)
+        val (sx, sy) = if (zone != null) zoneCentre(i.sourceBounds) else if (wheel) 0f to wheelY(i.sourceBounds) else widgetCentre(i.sourceBounds)
         val path = i.getIntArrayExtra(EXTRA_PATH)?.toList().orEmpty()
         val empty = i.getIntArrayExtra(EXTRA_EMPTY)?.toList()
-        WidgetSpot.seenFrom(this, i, plainHub = !wheel && path.isEmpty() && empty == null && assignApp == null)
+        WidgetSpot.seenFrom(this, i, plainHub = zone == null && !wheel && path.isEmpty() && empty == null && assignApp == null)
         val v = view
         // Source bounds are screen coordinates; convert once this view has its real size and place.
         whenLaidOut(v) {
@@ -146,6 +155,13 @@ class FlickActivity : Activity(), FlickView.Listener {
             b.centerX() in 1 until dm.widthPixels && b.centerY() in 1 until dm.heightPixels
     }
 
+    /** The middle of the tapped zone (kept apart from the Flick widget's own place). */
+    private fun zoneCentre(b: Rect?): Pair<Float, Float> {
+        val dm = resources.displayMetrics
+        return if (b != null && onScreen(b)) b.exactCenterX() to b.exactCenterY()
+        else dm.widthPixels / 2f to dm.heightPixels * 0.5f
+    }
+
     /**
      * How far down the screen the button on Now's widget is. Remembered apart from Flick's own
      * widget ("anchor"), which that button says nothing about.
@@ -198,6 +214,7 @@ class FlickActivity : Activity(), FlickView.Listener {
         val feel = view.wantsFeel && !lockPad
         val at = view.ringAnchor
         val ok = Actions.run(this, app, opts.toBundle())
+        if (ok) SpotService.instance?.leavingHome()
         if (ok) Store.addNode(this, app)
         if (ok && app is Slot.App) {
             Store.addRecent(this, app.pkg, app.label, route.joinToString(" › "))
@@ -404,6 +421,9 @@ class FlickActivity : Activity(), FlickView.Listener {
 
     companion object {
         const val EXTRA_PATH = "path"
+
+        /** One zone's ring. */
+        fun zoneIntent(ctx: Context, z: Zone): Intent = intent(ctx).putExtra(Zones.EXTRA_ZONE, z.id)
         private const val EXTRA_EMPTY = "empty"
         private const val EXTRA_LOCK = "lock"
         private const val EXTRA_FEEL = "feel"
