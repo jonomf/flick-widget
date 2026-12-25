@@ -26,7 +26,7 @@
         </activity>
 
         <!-- The watch face button that opens the wheel: a picture, and a one-color icon (ICON) for slots
-             that don't take pictures. Separate, so the face can't choose the smaller one by itself. -->
+             that don't take pictures (SHORT_TEXT with no text, for those that take neither). -->
         <service
             android:name=".FlickComplication"
             android:exported="true"
@@ -38,7 +38,7 @@
             </intent-filter>
             <meta-data
                 android:name="android.support.wearable.complications.SUPPORTED_TYPES"
-                android:value="SMALL_IMAGE" />
+                android:value="SMALL_IMAGE,ICON" />
             <meta-data
                 android:name="android.support.wearable.complications.UPDATE_PERIOD_SECONDS"
                 android:value="0" />
@@ -54,10 +54,18 @@
             </intent-filter>
             <meta-data
                 android:name="android.support.wearable.complications.SUPPORTED_TYPES"
-                android:value="ICON" />
+                android:value="ICON,SHORT_TEXT" />
             <meta-data
                 android:name="android.support.wearable.complications.UPDATE_PERIOD_SECONDS"
                 android:value="0" />
         </service>
+
+        <receiver
+            android:name=".UpdatedReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>
