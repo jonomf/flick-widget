@@ -40,6 +40,7 @@ and the app closes. Swiping right doesn't close it (it's a direction), the crown
   apps with the same package name and key.
 - Phone out of reach: the answer isn't logged, and the watch says so. It isn't kept for later, because Now
   logs an activity from when it hears about it.
+- Fastest way in: hold the watch face, edit it, and put Flick in one of its slots (`FlickComplication.kt`).
 - Not on the watch: apps, faces, and "Add a note".
 - Install: put this version of `flick-widget.apk` on the phone, then `flick-watch.apk` on the watch with
   `adb pair` / `adb connect` over Wi-Fi (watch: Developer options → Wireless debugging) and

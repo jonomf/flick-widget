@@ -53,6 +53,8 @@ android {
 dependencies {
     // Talking to Flick on the phone.
     implementation("com.google.android.gms:play-services-wearable:18.2.0")
+    // The watch face button.
+    implementation("androidx.wear.watchface:watchface-complications-data-source:1.2.1")
     testImplementation("junit:junit:4.13.2")
     // Real org.json in unit tests (Android's is a stub there).
     testImplementation("org.json:json:20240303")

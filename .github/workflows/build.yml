@@ -34,12 +34,13 @@ jobs:
         run: gradle :app:testDebugUnitTest :wear:testDebugUnitTest --stacktrace --no-daemon
 
       - name: Build
-        run: gradle :app:assembleDebug :wear:assembleDebug --stacktrace --no-daemon
+        run: gradle :app:assembleDebug :wear:assembleRelease --stacktrace --no-daemon
 
       - name: Rename APKs
         run: |
           cp app/build/outputs/apk/debug/app-debug.apk flick-widget.apk
-          cp wear/build/outputs/apk/debug/wear-debug.apk flick-watch.apk
+          # A release build: Android starts debuggable apps more slowly.
+          cp wear/build/outputs/apk/release/wear-release.apk flick-watch.apk
 
       # Only main makes a release (the Widget Updater installs releases); branch builds just upload the APK.
       - name: Upload APK (branch build)
