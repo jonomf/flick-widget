@@ -63,7 +63,7 @@ class MainActivity : Activity() {
             val id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
             setResult(RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id))
         }
-        menu = Store.menu(this)
+        menu = load()
 
         val pad = dp(24)
         val col = LinearLayout(this).apply {
@@ -91,24 +91,53 @@ class MainActivity : Activity() {
         addZones(col)
 
         // --- Menu editor ---
-        col.addView(heading("Menu"))
-        col.addView(body("Each spot is a direction. Tap one to set an app or a folder. The middle goes back up. " +
-            "For apps, Map apps above is quicker."))
+        col.addView(heading("Wheels"))
+        col.addView(body("Pick a wheel, then tap a direction to change what's there. The middle goes back up. " +
+            "Or do it right on the ring: tap a corner to open it, drag things around, and tap an empty dot to fill it."))
+        wheelButton = Button(this).apply {
+            setOnClickListener {
+                val all = listOf<Zone?>(null) + Wheels.EDITABLE
+                editZone = all[(all.indexOf(editZone) + 1) % all.size]
+                editPath = emptyList()
+                menu = load()
+                drawGrid()
+            }
+        }
+        col.addView(wheelButton)
         crumb = TextView(this).apply { textSize = 15f; setTypeface(typeface, Typeface.BOLD); setPadding(0, dp(4), 0, dp(8)) }
         col.addView(crumb)
         grid = GridLayout(this).apply { columnCount = 3; rowCount = 3 }
         col.addView(grid, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        wheelReset = Button(this).apply {
+            text = "Back to its own arrangement"
+            setOnClickListener {
+                val z = editZone ?: return@setOnClickListener
+                AlertDialog.Builder(this@MainActivity)
+                    .setMessage("Undo all your changes to the ${z.title} wheel?")
+                    .setPositiveButton("Reset") { _, _ ->
+                        Store.setWheel(this@MainActivity, z, null)
+                        menu = load()
+                        editPath = emptyList()
+                        drawGrid()
+                        WidgetRenderer.renderAll(this@MainActivity)
+                    }
+                    .setNegativeButton("Cancel", null)
+                    .show()
+            }
+        }
+        col.addView(wheelReset)
         col.addView(Button(this).apply {
-            text = "Paste links (one or a list) and place them"
+            text = "Paste links (one or a list) and place them in apps"
             setOnClickListener { pasteLinks() }
         })
         col.addView(Button(this).apply {
-            text = "Reset to the sample menu"
+            text = "Reset apps to the sample menu"
             setOnClickListener {
                 AlertDialog.Builder(this@MainActivity)
                     .setMessage("Replace your whole menu with the sample one? (You can undo this.)")
                     .setPositiveButton("Replace") { _, _ ->
                         Store.snapshot(this@MainActivity)
+                        editZone = null
                         menu = Store.sampleMenu(this@MainActivity)
                         editPath = emptyList()
                         save()
@@ -145,7 +174,8 @@ class MainActivity : Activity() {
             text = "Undo the last reset or restore"
             setOnClickListener {
                 if (Store.undoReplace(this@MainActivity)) {
-                    menu = Store.menu(this@MainActivity)
+                    editZone = null
+                    menu = load()
                     editPath = emptyList()
                     Icons.clear()
                     drawGrid()
@@ -355,7 +385,8 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         Icons.clear()
-        menu = Store.menu(this) // Map apps may have changed it
+        menu = load() // Map apps may have changed it
+        if (menu.at(editPath) == null) editPath = emptyList()
         drawGrid()
         showSettings()
         undoReplaceButton.visibility = if (Store.hasSnapshot(this)) View.VISIBLE else View.GONE
@@ -479,10 +510,20 @@ class MainActivity : Activity() {
 
     // ---------------------------------------------------------------- menu editor
 
+    /** The wheel being edited here; null: the apps. */
+    private var editZone: Zone? = null
+    private lateinit var wheelButton: Button
+    private lateinit var wheelReset: Button
+
+    private fun load(): Slot.Folder = editZone?.let { ZoneLink.wheel(this, it) ?: Slot.Folder(it.title) } ?: Store.menu(this)
+
     private fun folder(): Slot.Folder = menu.at(editPath) ?: menu.also { editPath = emptyList() }
 
     private fun drawGrid() {
         val f = folder()
+        val heard = editZone?.let { ZoneLink.options(this, it).isNotEmpty() } ?: true
+        wheelButton.text = "Wheel: ${editZone?.title ?: "Apps"} (tap to change)" + if (heard) "" else ". Open its app once first"
+        wheelReset.visibility = if (editZone?.let { Store.wheel(this, it) } != null) View.VISIBLE else View.GONE
         crumb.text = (listOf(menu.name) + menu.names(editPath)).joinToString("  ›  ")
         grid.removeAllViews()
         val order = listOf(7, 0, 1, 6, -1, 2, 5, 4, 3)
@@ -517,7 +558,7 @@ class MainActivity : Activity() {
                     icon.setImageBitmap(Icons.bitmap(this, s, dp(44)))
                     label.text = s.label + if (s is Slot.Folder) " ›" else ""
                 }
-                cell.setOnClickListener { editSlot(i) }
+                cell.setOnClickListener { if (heard) editSlot(i) }
             }
             cell.addView(icon, LinearLayout.LayoutParams(dp(44), dp(44)))
             cell.addView(label)
@@ -533,7 +574,7 @@ class MainActivity : Activity() {
         val s = f.slots[i]
         val options = mutableListOf<Pair<String, () -> Unit>>()
         fun opt(label: String, action: () -> Unit) { options += label to action }
-        if (s is Slot.Folder) {
+        if (s is Slot.Folder && s.live == null) {
             opt("Open folder") { editPath = editPath + i; drawGrid() }
             opt("Rename folder") { renameFolder(s) }
         }
@@ -553,20 +594,27 @@ class MainActivity : Activity() {
                 }
             }
         }
-        opt("Choose app, person, link or folder…") {
-            pickApp(
-                onFolder = {
-                    Dialogs.folderName(this, "Folder") { name ->
-                        f.slots[i] = Slot.Folder(name)
-                        save()
-                    }
-                },
-                onPerson = {
-                    PickContactActivity.start(this) { p -> if (p != null) { f.slots[i] = p; save() } }
-                },
-                onLink = { Dialogs.link(this) { l -> f.slots[i] = l; save() } },
-            ) { app -> f.slots[i] = app; save() }
+        editZone?.let { z ->
+            opt("Choose from ${z.title}…") {
+                lateinit var dialog: AlertDialog
+                val grid = WheelPicker(this, ZoneLink.options(this, z), menu, onNewFolder = {
+                    dialog.dismiss()
+                    Dialogs.folderName(this, "Folder") { name -> f.slots[i] = Slot.Folder(name); save() }
+                }, onMore = { dialog.dismiss(); chooseOther(f, i) }) { p ->
+                    f.slots[i] = p
+                    save()
+                    dialog.dismiss()
+                }
+                val box = android.widget.FrameLayout(this).apply {
+                    setPadding(dp(12), dp(4), dp(12), 0)
+                    addView(grid, android.widget.FrameLayout.LayoutParams(-1, (resources.displayMetrics.heightPixels * 0.6f).toInt()))
+                }
+                dialog = AlertDialog.Builder(this).setTitle("Choose from ${z.title}").setView(box)
+                    .setNegativeButton("Cancel", null).create()
+                dialog.show()
+            }
         }
+        opt("Choose app, person, link or folder…") { chooseOther(f, i) }
         if (s !is Slot.Folder) {
             opt("Make a folder here") {
                 val nf = Slot.Folder("Folder")
@@ -576,7 +624,7 @@ class MainActivity : Activity() {
             }
         }
         if (s != null) opt("Clear") {
-            if (s is Slot.Folder && s.slots.any { it != null }) {
+            if (s is Slot.Folder && s.live == null && s.slots.any { it != null }) {
                 AlertDialog.Builder(this)
                     .setMessage("Clear the folder \"${s.name}\" and everything in it?")
                     .setPositiveButton("Clear") { _, _ -> f.slots[i] = null; save() }
@@ -591,6 +639,22 @@ class MainActivity : Activity() {
             .setTitle("${Slot.DIRECTIONS[i]}: ${s?.label ?: "empty"}")
             .setItems(options.map { it.first }.toTypedArray()) { _, which -> options[which].second() }
             .show()
+    }
+
+    /** Anything the apps ring can hold, for spot [i] of [f]. */
+    private fun chooseOther(f: Slot.Folder, i: Int) {
+        pickApp(
+            onFolder = {
+                Dialogs.folderName(this, "Folder") { name ->
+                    f.slots[i] = Slot.Folder(name)
+                    save()
+                }
+            },
+            onPerson = {
+                PickContactActivity.start(this) { p -> if (p != null) { f.slots[i] = p; save() } }
+            },
+            onLink = { Dialogs.link(this) { l -> f.slots[i] = l; save() } },
+        ) { app -> f.slots[i] = app; save() }
     }
 
     private fun renameFolder(f: Slot.Folder) {
@@ -625,7 +689,8 @@ class MainActivity : Activity() {
     }
 
     private fun save() {
-        Store.saveMenu(this, menu)
+        val z = editZone
+        if (z != null) Store.setWheel(this, z, menu) else Store.saveMenu(this, menu)
         drawGrid()
         WidgetRenderer.renderAll(this)
     }
@@ -733,7 +798,7 @@ class MainActivity : Activity() {
         lockButton.text = "Lock screen pad: ${Store.LOCK_NAMES[Store.lockMode(this)]} (tap to change)"
         spotStatus.text = when {
             on && allowed && quad -> "✓ On. Top left media, top right apps, bottom left Momma, bottom right Now. The corner you start in " +
-                "picks the ring: draw from it, or tap it. Feelings are in Now: after an answer, or tap its centre. " +
+                "picks the ring: draw from it, or tap it. Tap a corner to open its ring, then drag things around or tap an empty dot to change it. Now's centre opens its full panel. " +
                 "Hold still for about a second to drag it somewhere else." +
                 if (Store.spotHomeOnly(this) && !RecentApps.hasAccess(this)) " (Only-on-home needs usage access.)" else ""
             on && allowed && pair -> "✓ On. Top: what are you doing (it shows what's on), then your apps. Bottom: straight to your apps. " +
@@ -788,6 +853,7 @@ class MainActivity : Activity() {
                     .setPositiveButton("Restore") { _, _ ->
                         runCatching { Store.importJson(this, text ?: error("Couldn't read the file")) }
                             .onSuccess {
+                                editZone = null
                                 menu = it
                                 editPath = emptyList()
                                 Icons.clear()

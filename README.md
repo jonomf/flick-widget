@@ -32,8 +32,8 @@ either to drag both; the space between them is a setting.
 ## Four corners
 
 The floating touch spot is one button in four corners, and the corner a flick or tap starts in picks the ring: Media top
-left, Apps top right, Momma bottom left, Now bottom right. Each corner shows how it stands. Feelings are part of Now:
-offered after an answer, or by tapping the ring's centre. Settings → Touch spot turns it back into one spot, or two.
+left, Apps top right, Momma bottom left, Now bottom right. Each corner shows how it stands. Now's centre
+opens Now's full panel. Every wheel can be changed on the ring itself (drag, or tap an empty dot) or in Settings → Wheels. Settings → Touch spot turns it back into one spot, or two.
 
 ## Zones
 

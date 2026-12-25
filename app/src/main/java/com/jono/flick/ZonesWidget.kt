@@ -133,7 +133,7 @@ class ZonesWidget : AppWidgetProvider() {
             return when (z) {
                 Zone.NOW -> {
                     val on = ring?.on
-                    val root = ring?.let { Doing.menu(it, Slot.Folder("")) }
+                    val root = ZoneLink.wheel(ctx, Zone.NOW)
                     val glyph = if (ring == null) "?" else on?.let { it.emoji.ifBlank { it.name.take(1) } } ?: Doing.GLYPH_NOTHING
                     val up = ring?.up?.takeIf { it.phase != "DOING" }
                     Card(
@@ -167,7 +167,7 @@ class ZonesWidget : AppWidgetProvider() {
                     val art = s?.state?.art?.let { Icons.art(ctx, it, ICON_PX) }
                     Card(
                         z,
-                        disc(ctx, s?.ring) { c, r ->
+                        disc(ctx, ZoneLink.wheel(ctx, z)) { c, r ->
                             if (art != null) {
                                 Icons.drawRound(c, art, ICON_PX / 2f, ICON_PX / 2f, r)
                                 badge(ctx, c, s?.state?.glyph.orEmpty())

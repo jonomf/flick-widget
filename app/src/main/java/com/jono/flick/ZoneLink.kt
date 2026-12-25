@@ -37,6 +37,17 @@ object ZoneLink {
 
     /** Does what was picked. False when the app isn't there (any more). */
     fun pick(ctx: Context, a: Slot.Act): Boolean {
+        if (a.zone == Zone.NOW) {
+            if (a.key == Wheels.PANEL) return NowLink.openPanel(ctx)
+            val answer = Wheels.answer(a.key, Doing.parse(Store.nowRing(ctx)))
+            val at = System.currentTimeMillis()
+            when {
+                answer == null -> android.widget.Toast.makeText(ctx, "Nothing planned right now", android.widget.Toast.LENGTH_SHORT).show()
+                answer.pick == Doing.Pick.NOTE -> NowLink.openNote(ctx, at)
+                else -> NowLink.send(ctx, answer, at)
+            }
+            return true
+        }
         val p = Zones.provider(a.zone) ?: return false
         if (!genuine(ctx, p)) return false
         val i = Intent(p.pickAction).setPackage(p.pkg)
@@ -48,24 +59,62 @@ object ZoneLink {
 
     fun sent(ctx: Context, z: Zone): Zones.Sent? = Zones.parse(z, Store.zone(ctx, z))
 
+    // ---------------------------------------------------------------- the editable wheels
+
+    /** Everything [z]'s app offers for its wheel. */
+    fun options(ctx: Context, z: Zone): List<Slot> =
+        if (z == Zone.NOW) Doing.parse(Store.nowRing(ctx))?.let { Wheels.nowOptions(it) }.orEmpty()
+        else sent(ctx, z)?.options.orEmpty()
+
+    /** [z]'s wheel as it is now: your layout, else its app's. Null when the app has never been heard from. */
+    fun wheel(ctx: Context, z: Zone): Slot.Folder? {
+        val options: List<Slot>
+        val own: Slot.Folder
+        if (z == Zone.NOW) {
+            val ring = Doing.parse(Store.nowRing(ctx)) ?: return null
+            options = Wheels.nowOptions(ring)
+            own = Wheels.nowDefault(ring)
+        } else {
+            val s = sent(ctx, z) ?: return null
+            options = s.options
+            own = s.ring
+        }
+        return Wheels.resolve(Store.wheel(ctx, z) ?: own, options)
+    }
+
+    /** What the centre of [z]'s wheel says. */
+    fun hubLines(ctx: Context, z: Zone): List<String> {
+        if (z != Zone.NOW) {
+            val s = sent(ctx, z)?.state ?: return emptyList()
+            return listOf(s.title, s.line).filter { it.isNotBlank() }
+        }
+        val ring = Doing.parse(Store.nowRing(ctx)) ?: return emptyList()
+        val clock = if (android.text.format.DateFormat.is24HourFormat(ctx)) "H:mm" else "h:mm"
+        return Doing.onLines(ring, false) { android.text.format.DateFormat.format(clock, it).toString() }
+    }
+
+    /** A fresh ring came from Now while [v] shows Now's wheel. */
+    fun refresh(ctx: Context, v: FlickView) {
+        wheel(ctx, Zone.NOW)?.let { v.updateWheel(it, hubLines(ctx, Zone.NOW)) }
+    }
+
     /** The view that draws and handles [z]'s ring, for the widget's screen and the touch layer alike. */
-    fun view(ui: Context, z: Zone, l: FlickView.Listener, feelInNow: Boolean = false): FlickView {
+    fun view(ui: Context, z: Zone, l: FlickView.Listener): FlickView {
         val nowRing = if (z == Zone.NOW || z == Zone.FEEL || z == Zone.ALL) Doing.parse(Store.nowRing(ui)) else null
         fun missing(what: String) = FlickView(ui, Slot.Folder(z.title), l).apply { useFixed(listOf(what, "isn't", "connected")) }
         return when (z) {
             Zone.APPS -> FlickView(ui, Store.menu(ui), l)
-            Zone.NOW -> if (nowRing == null) missing("Now") else FlickView(ui, Slot.Folder("Now"), l).apply { useNowOnly(nowRing, feelInNow) }
             Zone.FEEL -> if (nowRing == null) missing("Now") else FlickView(ui, Slot.Folder("Feeling"), l).apply { useFeelOnly() }
             Zone.ALL -> {
                 val apps = Store.menu(ui)
                 FlickView(ui, apps, l).apply {
-                    useEverything(Zones.everything(nowRing, apps, Zones.PROVIDERS.associate { it.zone to sent(ui, it.zone) }), nowRing)
+                    useEverything(Zones.everything(nowRing, apps, Zones.PROVIDERS.associate { it.zone to sent(ui, it.zone) },
+                        Wheels.EDITABLE.mapNotNull { z -> wheel(ui, z)?.let { z to it } }.toMap()), nowRing)
                 }
             }
-            Zone.MOMMA, Zone.MEDIA -> {
-                val s = sent(ui, z)
-                if (s == null) missing(z.title)
-                else FlickView(ui, s.ring, l).apply { useFixed(listOf(s.state.title, s.state.line).filter { it.isNotBlank() }) }
+            Zone.NOW, Zone.MOMMA, Zone.MEDIA -> {
+                val w = wheel(ui, z)
+                if (w == null) missing(z.title) else FlickView(ui, w, l).apply { useWheel(z, hubLines(ui, z)) }
             }
         }
     }

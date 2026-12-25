@@ -389,7 +389,7 @@ class SpotService : Service(), FlickView.Listener {
                     removeCallbacks(longPress)
                     postDelayed(longPress, LONG_PRESS_MS)
                     if (layer?.busy == false) closeLayer() // the last stroke's, about to go
-                    val l = (if (role == Role.QUAD) openZone(Quad.at(e.x, e.y, width.toFloat()), feelInNow = true) else openLayer(role))
+                    val l = (if (role == Role.QUAD) openZone(Quad.at(e.x, e.y, width.toFloat())) else openLayer(role))
                         ?: return true
                     drawing = this
                     l.beginFromSpot(toLayer(l, centre()), raw(l, e).x, raw(l, e).y, e.eventTime)
@@ -471,6 +471,7 @@ class SpotService : Service(), FlickView.Listener {
 
     private fun openLayer(role: Role): FlickView? {
         layer?.let { return it }
+        layerZone = null
         val v = FlickView(overlayContext(), Store.menu(this), this)
         // Now's wheel first, from its last ring (cached; never wait for Now), and a fresh one in the background.
         if (role == Role.NOW || (role == Role.ONE && Store.askDoing(this))) {
@@ -482,11 +483,15 @@ class SpotService : Service(), FlickView.Listener {
     }
 
     /** A zone's own ring. */
-    private fun openZone(z: Zone, feelInNow: Boolean = false): FlickView? {
+    /** The zone whose ring the layer shows; null: the plain spot's. */
+    private var layerZone: Zone? = null
+
+    private fun openZone(z: Zone): FlickView? {
         layer?.let { return it }
-        val v = ZoneLink.view(overlayContext(), z, this, feelInNow)
+        val v = ZoneLink.view(overlayContext(), z, this)
         ZoneLink.request(this, z)
-        NowLink.onRing = if (z == Zone.NOW) { r -> if (layer === v) v.updateDoing(r) } else null
+        NowLink.onRing = if (z == Zone.NOW) { _ -> if (layer === v) ZoneLink.refresh(this, v) } else null
+        layerZone = z
         return addLayer(v)
     }
 
@@ -731,8 +736,9 @@ class SpotService : Service(), FlickView.Listener {
 
     /** Empty spot: open Flick's panel to fill it (it has the app picker). */
     override fun onEmptySpot(path: List<Int>): Boolean {
+        val z = layerZone?.takeIf { it in Wheels.EDITABLE }
         closeLayer()
-        startActivity(FlickActivity.emptyIntent(this, path))
+        startActivity(FlickActivity.emptyIntent(this, path, z))
         return true
     }
 

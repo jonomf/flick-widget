@@ -17,6 +17,8 @@ object Doing {
     const val ACTION_RING_REQUEST = "com.jono.nowwidget.action.RING_REQUEST"
     /** Flick → Now: open the note entry (an activity, started while Flick is in front). */
     const val ACTION_NOTE = "com.jono.nowwidget.action.NOTE"
+    /** Flick → Now: open the full panel (an activity too). */
+    const val ACTION_PANEL = "com.jono.nowwidget.action.PANEL"
     /** Flick → Now: the answer. */
     const val ACTION_DOING = "com.jono.nowwidget.action.DOING"
 
@@ -144,10 +146,27 @@ object Doing {
      * The first ring. Every answer except "Add a note" is a folder whose slots are the app ring
      * ([apps]' own slots), so one stroke can answer and go on into an app.
      */
-    fun menu(ring: Ring, apps: Slot.Folder, overLock: Boolean = false): Slot.Folder {
+    fun menu(ring: Ring, apps: Slot.Folder, overLock: Boolean = false, wheel: Slot.Folder? = null): Slot.Folder {
         val root = Slot.Folder("Doing")
         fun answer(name: String, a: Answer, glyph: String) =
             Slot.Folder(name, if (a.pick == Pick.NOTE) MutableList(Slot.SLOTS) { null } else apps.slots, a, glyph)
+        if (wheel != null) {
+            // Your own Now wheel (Wheels.kt): the same places, each answer leading on into the apps.
+            fun walk(f: Slot.Folder, into: Slot.Folder): Slot.Folder {
+                f.slots.forEachIndexed { i, s ->
+                    into.slots[i] = when (s) {
+                        is Slot.Act -> Wheels.answer(s.key, ring)?.let { a ->
+                            val step = ring.up?.takeIf { a.pick == Pick.UP }
+                            answer(step?.let { upLabel(it, hideTitles(ring, overLock)) } ?: s.label, a, s.glyph)
+                        }
+                        is Slot.Folder -> walk(s, Slot.Folder(s.name, glyph = s.glyph ?: s.name.take(1).uppercase()))
+                        else -> s
+                    }
+                }
+                return into
+            }
+            return walk(wheel, root)
+        }
         ring.up?.let { up ->
             root.slots[UP_SLOT] = answer(
                 upLabel(up, hideTitles(ring, overLock)),

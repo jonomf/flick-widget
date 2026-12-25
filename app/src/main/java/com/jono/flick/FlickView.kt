@@ -99,7 +99,7 @@ class FlickView(
     fun useDoing(ring: Doing.Ring?, then: List<Int> = emptyList()) {
         appsPath = if (root.at(then) != null) then else emptyList()
         doingRing = ring
-        doingRoot = ring?.let { Doing.menu(it, appsFolder(), overLock) }
+        doingRoot = ring?.let { Doing.menu(it, appsFolder(), overLock, Store.wheel(context, Zone.NOW)) }
         phase = if (doingRoot != null) Phase.DOING else Phase.APPS
         firstTouch = null
         answered = null
@@ -109,10 +109,8 @@ class FlickView(
 
     /** Another app's ring ([root]): nothing to rearrange or fill; [hub] is what its centre says. */
     private var hub: List<String>? = null
-    private val fixed: Boolean get() = hub != null
+    private val fixed: Boolean get() = hub != null && wheel == null
 
-    /** The Now zone: answering is all it does (apps have a zone of their own). */
-    private var answerOnly = false
     /** The "everything" ring: the zones as folders of one ring. */
     private var mixed = false
 
@@ -121,16 +119,25 @@ class FlickView(
         outerLevels = 0
     }
 
-    /** Now's ring also holds the feelings: after an answer (optional, it fades), or by its centre. */
-    private var withFeel = false
+    /** An editable wheel (Wheels.kt): works like the apps ring, but saved as that zone's own. */
+    private var wheel: Zone? = null
 
-    /** Now's ring by itself. */
-    fun useNowOnly(ring: Doing.Ring, feel: Boolean = false) {
-        answerOnly = true
-        withFeel = feel
-        doingRing = ring
-        doingRoot = Doing.menu(ring, Slot.Folder("Apps"), overLock)
-        phase = Phase.DOING
+    fun useWheel(z: Zone, hubLines: List<String>) {
+        wheel = z
+        hub = hubLines
+        outerLevels = 0
+    }
+
+    /** Fresh words from its app while the wheel is open and untouched. */
+    fun updateWheel(m: Slot.Folder, hubLines: List<String>) {
+        if (wheel == null) return
+        val idleRing = mode == Mode.RING && ringPath.isEmpty() && undoRemove == null
+        if (mode != Mode.ARMED && !idleRing) return
+        root = m
+        hub = hubLines
+        if (idleRing) ringFolder = m
+        warmIcons()
+        invalidate()
     }
 
     /** The feeling ring by itself, about what's on now. */
@@ -156,7 +163,7 @@ class FlickView(
         val idleRing = mode == Mode.RING && ringFolder === old
         if (mode != Mode.ARMED && !idleRing) return
         doingRing = ring
-        val fresh = Doing.menu(ring, if (answerOnly) Slot.Folder("Apps") else appsFolder(), overLock)
+        val fresh = Doing.menu(ring, appsFolder(), overLock, Store.wheel(context, Zone.NOW))
         doingRoot = fresh
         if (idleRing) ringFolder = fresh
         invalidate()
@@ -432,7 +439,7 @@ class FlickView(
                 // Ring open by tap: a tap on the outer rings opens or launches what's there.
                 outerDown = if (mode == Mode.RING && outerLevels > 0 && !assign && phase == Phase.APPS) outerHit(e.x, e.y) else null
                 // Ring open by tap: pressing an item may become a drag to move it.
-                pressItem = if (mode == Mode.RING && !assign && !locked && !fixed && phase == Phase.APPS) itemAt(e.x, e.y) else -1
+                pressItem = if (mode == Mode.RING && !assign && !locked && !fixed && !insideLive(ringPath) && phase == Phase.APPS) itemAt(e.x, e.y) else -1
                 pressAt = Recognizer.Pt(e.x, e.y)
                 startGesture(e.x, e.y, e.eventTime)
             }
@@ -518,7 +525,7 @@ class FlickView(
             val d = Recognizer.dist(p, ringAt)
             val inside = d <= ringR + bubbleR * 1.6f
             startedOutside = !inside
-            if (d <= (if (ringFolder === doingRoot) doingHubR else hubR * 1.5f) && !assign) {
+            if (d <= (if (ringFolder === doingRoot || (hub != null && ringFolder === root)) doingHubR else hubR * 1.5f) && !assign) {
                 // From the centre of an open ring: a full gesture (flicks, zigzags into folders),
                 // measured from the ring's centre.
                 centreStart = true
@@ -570,7 +577,11 @@ class FlickView(
 
     /** Centre of the top app ring: the feeling ring if something was answered, else close. */
     private fun closeOrFeel() {
-        if (wantsFeel && !assign) {
+        if (wheel == Zone.NOW) {
+            // Now's full panel: details, people, feelings.
+            buzz(HapticFeedbackConstants.CONFIRM)
+            launch(Slot.Act(Zone.NOW, Wheels.PANEL, "Details", ""), emptyList(), ringAt.x, ringAt.y)
+        } else if (wantsFeel && !assign) {
             phase = Phase.FEEL
             showRing(feelRoot, nextAt(ringAt), emptyList())
         } else {
@@ -583,15 +594,10 @@ class FlickView(
         when {
             ringPath.isNotEmpty() -> goUp()
             // Skip the question: straight to the apps, in the same place. Nothing is sent.
-            phase == Phase.DOING && !answerOnly -> {
+            phase == Phase.DOING -> {
                 buzz(HapticFeedbackConstants.CONFIRM)
                 phase = Phase.APPS
                 showRing(appsFolder(), ringAt, appsPath)
-            }
-            phase == Phase.DOING && withFeel -> {
-                buzz(HapticFeedbackConstants.CONFIRM)
-                useFeelOnly() // asked for, so it stays like any ring
-                showRing(feelRoot, ringAt, emptyList())
             }
             else -> listener.onClose()
         }
@@ -606,15 +612,7 @@ class FlickView(
                 listener.onClose()
                 false
             }
-            else -> if (answerOnly) {
-                if (withFeel) {
-                    phase = Phase.FEEL
-                    showRing(feelRoot, nextAt(anchor), emptyList())
-                } else {
-                    listener.onClose()
-                }
-                false
-            } else {
+            else -> {
                 answered = a
                 phase = Phase.APPS
                 true
@@ -630,8 +628,8 @@ class FlickView(
                 // Answered and went on into an app, in one stroke.
                 val al = Doing.along(base, gestureBase + res.path)
                 if (al == null) {
-                    // Everything ring: an app, or something another app does.
-                    if (mixed) launch(res.app, emptyList(), r.point.x, r.point.y) else back()
+                    // Not an answer: an app, or something another app does.
+                    launch(res.app, emptyList(), r.point.x, r.point.y)
                     return
                 }
                 if (!commit(al.answer)) return
@@ -722,7 +720,7 @@ class FlickView(
             }
             is Recognizer.Result.Spot -> if (assign) {
                 listener.onAssign(gestureBase + res.path)
-            } else if (!fixed && listener.onEmptySpot(gestureBase + res.path)) {
+            } else if (!fixed && !insideLive((gestureBase + res.path).dropLast(1)) && listener.onEmptySpot(gestureBase + res.path)) {
                 idle()
             } else {
                 buzz(HapticFeedbackConstants.REJECT)
@@ -803,7 +801,7 @@ class FlickView(
             if (SystemClock.uptimeMillis() - dragHoverSince >= DRAG_OPEN_MS) {
                 val target = if (dragHover >= 0) ringFolder.slots[dragHover] else null
                 val into = ringPath + dragHover
-                if (target is Slot.Folder && target !== dragItem && !isInside(into, dragFrom)) {
+                if (target is Slot.Folder && target.live == null && target !== dragItem && !isInside(into, dragFrom)) {
                     openDuringDrag(target, into)
                 } else if (dragHover == HUB && ringPath.isNotEmpty()) {
                     openDuringDrag(root.at(ringPath.dropLast(1)) ?: root, ringPath.dropLast(1))
@@ -844,7 +842,7 @@ class FlickView(
     }
 
     /** Folders get renamed, links edited, people a new picture. Apps have nothing to edit. */
-    private fun editable(s: Slot?) = s is Slot.Folder || s is Slot.Link || s is Slot.Contact
+    private fun editable(s: Slot?) = (s is Slot.Folder && s.live == null) || s is Slot.Link || s is Slot.Contact
 
     private fun editLabel(s: Slot?) = when (s) {
         is Slot.Folder -> "Rename"
@@ -950,7 +948,7 @@ class FlickView(
         if (h == DELETE && item != null && srcParent != null) {
             dragItem = null
             val parentPath = dragFrom.dropLast(1)
-            if (item is Slot.Folder && item.slots.any { it != null }) {
+            if (item is Slot.Folder && item.live == null && item.slots.any { it != null }) {
                 showRing(ringFolder, ringAt, ringPath)
                 removeCallbacks(timeout)
                 android.app.AlertDialog.Builder(context)
@@ -977,7 +975,7 @@ class FlickView(
                     ringFolder.slots[h] = item
                     msg = "Moved ${item.label}"
                 }
-                target is Slot.Folder && target !== item && !isInside(here, dragFrom) -> {
+                target is Slot.Folder && target.live == null && target !== item && !isInside(here, dragFrom) -> {
                     val spot = if (target.slots[h] == null) h else target.slots.indexOfFirst { it == null }
                     if (spot < 0) {
                         msg = "${target.name} is full"
@@ -987,7 +985,7 @@ class FlickView(
                         msg = "${item.label} → ${target.name}"
                     }
                 }
-                target != null && target !is Slot.Folder && !isInside(here, dragFrom) -> {
+                target != null && target !== item && (target !is Slot.Folder || target.live != null) && !isInside(here, dragFrom) -> {
                     // Swap places.
                     srcParent.slots[srcIdx] = target
                     ringFolder.slots[h] = item
@@ -1060,7 +1058,7 @@ class FlickView(
         // Shown with the ring open, and kept while a touch that started from the ring is down
         // (pressing it turns the ring into a stroke, which must not hide it).
         val ringUp = mode == Mode.RING || (mode == Mode.GESTURE && gestureFrom == Mode.RING)
-        if (!zoneShown() || !ringUp || assign || fixed || phase != Phase.APPS) return null
+        if (!zoneShown() || !ringUp || assign || hub != null || phase != Phase.APPS) return null
         val top = zoneTop()
         val size = dp(56f)
         return RectF(width - dp(16f) - size, top, width - dp(16f), top + size)
@@ -1275,10 +1273,13 @@ class FlickView(
 
     /** Saves a change made in the ring, updates the widget and redraws the changed icons. */
     private fun menuChanged() {
-        Store.saveMenu(context, root)
+        val z = wheel
+        if (z != null) Store.setWheel(context, z, root) else Store.saveMenu(context, root)
         Icons.clearRing()
         warmIcons()
     }
+
+    private fun insideLive(path: List<Int>) = wheel != null && Wheels.insideLive(root, path)
 
     // ---------------------------------------------------------------- settings zone
     // A strip at the bottom of the screen while the ring or a stroke is up: let go there to open
@@ -1489,7 +1490,7 @@ class FlickView(
             // the 8 slices, through the outer layers when they're showing.
             drawSpokes(c, o)
             if (doingTop) drawOnHub(c, o)
-            hub?.let { drawLinesHub(c, o, it, null) }
+            hub?.let { drawLinesHub(c, o, it, if (wheel == Zone.NOW) "Details ›" else null) }
         } else if (feel) {
             drawLinesHub(c, o, listOfNotNull(openedName?.let { "Opened $it" }, "How is it?"), null)
             if (!feelOnly) {
@@ -1504,7 +1505,7 @@ class FlickView(
             val x = o.x + (ringR * sin(a)).toFloat()
             val y = o.y - (ringR * cos(a)).toFloat()
             val s = if (i == skip) null else f.slots[i]
-            if (s == null && (phase != Phase.APPS || fixed) && !assign) continue // nothing to map in these rings
+            if (s == null && (phase != Phase.APPS || fixed || f.live != null) && !assign) continue // nothing to map in these rings
             if (s == null) {
                 // Empty spot: a small dot (style is a setting), bigger when pointed at.
                 val on = i == hover
@@ -1547,7 +1548,7 @@ class FlickView(
             }
             drawItem(c, s, x, y)
             val label = s.label + if (s is Slot.Folder && s.answer == null) " ›" else ""
-            if (doingTop && !mixed && i == Doing.UP_SLOT) {
+            if (doingTop && !mixed && i == Doing.UP_SLOT && (s as? Slot.Folder)?.answer?.pick == Doing.Pick.UP) {
                 // The planned step: a longer label, above it, clear of its neighbours.
                 drawChip(c, x, y - bubbleR - dp(15f), label, text, 200f)
             } else if (!feel) {
@@ -1625,7 +1626,7 @@ class FlickView(
                 if (android.text.format.DateFormat.is24HourFormat(context)) "H:mm" else "h:mm", ms,
             ).toString()
         }
-        drawLinesHub(c, o, lines, if (withFeel) "Feeling ›" else if (answerOnly) null else "Apps ›")
+        drawLinesHub(c, o, lines, "Apps ›")
     }
 
     private fun drawLinesHub(c: Canvas, o: Recognizer.Pt, lines: List<String>, foot: String?) {

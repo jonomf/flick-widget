@@ -52,6 +52,13 @@ object NowLink {
         runCatching { ctx.startActivity(i) }
     }
 
+    /** Now's full panel: what's on, people, places, feelings. False without a Now that can open it. */
+    fun openPanel(ctx: Context): Boolean {
+        val i = Intent(Doing.ACTION_PANEL).setPackage(Doing.NOW_PKG).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (ctx.packageManager.resolveActivity(i, 0) == null || !nowOk(ctx)) return false
+        return runCatching { ctx.startActivity(i) }.isSuccess
+    }
+
     /** Sends what was picked to Now. */
     fun send(ctx: Context, a: Doing.Answer, at: Long) {
         val app = ctx.applicationContext

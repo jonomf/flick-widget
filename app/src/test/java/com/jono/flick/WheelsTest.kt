@@ -1,0 +1,79 @@
+package com.jono.flick
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class WheelsTest {
+    private fun ring(up: String = "null") = Doing.parse(
+        """{"v":1,"at":1,"on":null,"up":$up,"groups":[
+            {"name":"Body","acts":[{"id":3,"name":"Eat","emoji":"🍽"},{"id":4,"name":"Move","emoji":"🚶"}]},
+            {"name":"Work","acts":[{"id":9,"name":"Work","emoji":"💼"}]}]}""",
+    )!!
+    private val step = """{"ref":"p/a","title":"Pack","line":"","phase":"CURRENT","tap":"DO"}"""
+
+    @Test fun nowStartsAsItsOwnRing() {
+        val w = Wheels.nowDefault(ring())
+        val old = Doing.menu(ring(step), Slot.Folder("Apps"))
+        assertEquals("the same places as before", old.slots.map { it != null }, w.slots.map { it != null })
+        assertEquals("act:9", (w.slots[2] as Slot.Act).key)
+        assertEquals("first one straight on", "act:3", ((w.slots[1] as Slot.Folder).slots[1] as Slot.Act).key)
+    }
+
+    @Test fun answers() {
+        assertEquals(9L, Wheels.answer("act:9", ring())!!.act)
+        assertNull("nothing planned", Wheels.answer(Wheels.UP, ring()))
+        assertEquals("p/a", Wheels.answer(Wheels.UP, ring(step))!!.ref)
+        assertNull(Wheels.answer(Wheels.PANEL, ring()))
+    }
+
+    @Test fun yourLayoutKeepsItsPlacesAndGetsFreshWords() {
+        val mine = Slot.Folder("Now").apply {
+            slots[5] = Slot.Act(Zone.NOW, "act:4", "Old name", "x")
+            slots[6] = Slot.Act(Zone.NOW, "act:77", "Gone", "g")
+            slots[7] = Slot.App("a.b", "An app")
+        }
+        val r = Wheels.resolve(mine, Wheels.nowOptions(ring()))
+        assertEquals("Move", r.slots[5]!!.label)
+        assertEquals("Gone", r.slots[6]!!.label)
+        assertTrue(r.slots[7] is Slot.App)
+        assertNull(r.slots[0])
+    }
+
+    /** The front door uses the same layout: answers lead on into the apps, and other things stay themselves. */
+    @Test fun frontDoorFollowsYourLayout() {
+        val apps = Slot.Folder("Flick").apply { slots[0] = Slot.App("p.a", "a") }
+        val mine = Slot.Folder("Now").apply {
+            slots[4] = Slot.Act(Zone.NOW, "act:9", "Work", "💼")
+            slots[0] = Slot.Act(Zone.NOW, Wheels.UP, "Planned step", "▶")
+            slots[2] = Slot.App("a.b", "An app")
+        }
+        val m = Doing.menu(ring(), apps, wheel = mine)
+        assertEquals(9L, Doing.along(m, listOf(4, 0))!!.answer.act)
+        assertNull("no plan, no step", m.slots[0])
+        assertNotNull(Doing.menu(ring(step), apps, wheel = mine).slots[0])
+        assertTrue(m.slots[2] is Slot.App)
+    }
+
+    private val media = """{"v":1,"at":1,"ring":[
+        {"at":4,"key":"recent:books","label":"Books","glyph":"B","ring":[{"key":"play:a","label":"A"},{"key":"play:b","label":"B"}]},
+        {"at":0,"key":"toggle","label":"Play"}],
+        "options":[{"key":"toggle","label":"Play"},{"key":"next","label":"Next"}]}"""
+
+    @Test fun listsAnAppFillsStayItsOwn() {
+        val s = Zones.parse(Zone.MEDIA, media)!!
+        assertEquals(listOf("toggle", "next", "recent:books"), s.options.map { Wheels.keyOf(it) })
+        assertTrue(Wheels.insideLive(s.ring, listOf(4)))
+        assertFalse(Wheels.insideLive(s.ring, emptyList()))
+        // Moved to the east: its first item is straight on there too, whatever was saved inside.
+        val mine = Slot.Folder("Media").apply { slots[2] = Slot.Act(Zone.MEDIA, "recent:books", "Books", "B") }
+        val books = Wheels.resolve(mine, s.options).slots[2] as Slot.Folder
+        assertEquals("play:a", (books.slots[2] as Slot.Act).key)
+        assertEquals("recent:books", books.live!!.key)
+        assertEquals(listOf(2), Wheels.places(Wheels.resolve(mine, s.options))["recent:books"])
+        assertEquals("in the app's own ring too", "play:a", ((Wheels.resolve(s.ring, s.options).slots[4] as Slot.Folder).slots[4] as Slot.Act).key)
+    }
+}

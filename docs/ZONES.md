@@ -20,6 +20,13 @@ Explicit broadcast `com.jono.flick.action.ZONE` to `com.jono.flick`, whenever wh
       ]
     }
 
+`"options": [ … ]` (same items, without `at`) lists everything a spot can hold: Flick's picker for changing the wheel.
+An item with both `key` and `ring` is a list the app fills itself (recent books): it moves as one and can't be edited.
+
+`ring` is only where things start. Once someone changes a wheel, Flick keeps their layout as keys (`Wheels.kt`) and takes
+each key's label, symbol, picture and list from the latest `options`/`ring`. So keys must stay the same over time, and
+everything in `ring` should be in it whether or not it can act right now.
+
 Directions should never move: leave a gap rather than closing up. `on` outlines the zone.
 Needs the permission `com.jono.flick.permission.ZONE` (`signature|knownSigner`, certificates in `res/values/now.xml`).
 On Android 14+ send with `setShareIdentityEnabled(true)`: each app can only set its own zone.

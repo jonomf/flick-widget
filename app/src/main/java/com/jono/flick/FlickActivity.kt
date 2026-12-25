@@ -57,9 +57,11 @@ class FlickActivity : Activity(), FlickView.Listener {
         val feel = i.getBooleanExtra(EXTRA_FEEL, false)
         val pathIn = i.getIntArrayExtra(EXTRA_PATH)
         // A zone (the zones widget, or an app's own widget shown as its ring): that ring and nothing else.
-        val zone = Zone.of(i.getStringExtra(Zones.EXTRA_ZONE))
         // From Now's widget: the doing ring straight away, whatever "Always start with the Now wheel" says.
         val wheel = i.action == Doing.ACTION_WHEEL
+        // (With the four corners, the same Now wheel as the corner's.)
+        val zone = Zone.of(i.getStringExtra(Zones.EXTRA_ZONE)) ?: if (wheel && Store.spotQuad(this)) Zone.NOW else null
+        editing = zone?.takeIf { it in Wheels.EDITABLE }
         // A folder tapped on the widget too: the doing ring, then that folder.
         val front = zone == null && !feel && assignApp == null && !i.hasExtra(EXTRA_EMPTY)
         // "What are you doing?" first: from Now's last ring (cached; never wait for Now).
@@ -81,12 +83,12 @@ class FlickActivity : Activity(), FlickView.Listener {
             ZoneLink.request(this, zone) // a fresh one, in the background
             ZoneLink.tapped(this, i)
             val v0 = view
-            NowLink.onRing = if (zone == Zone.NOW) { r -> if (view === v0) v0.updateDoing(r) } else null
+            NowLink.onRing = if (zone == Zone.NOW) { _ -> if (view === v0 && v0.visibility == View.VISIBLE) ZoneLink.refresh(this, v0) } else null
         }
         view.warmIcons() // icon bitmaps in the background, ready before the ring shows
         root = FrameLayout(this).apply { addView(view, FrameLayout.LayoutParams(-1, -1)) }
         setContentView(root)
-        val (sx, sy) = if (zone != null) zoneCentre(i.sourceBounds) else if (wheel) 0f to wheelY(i.sourceBounds) else widgetCentre(i.sourceBounds)
+        val (sx, sy) = if (wheel) 0f to wheelY(i.sourceBounds) else if (zone != null) zoneCentre(i.sourceBounds) else widgetCentre(i.sourceBounds)
         val path = i.getIntArrayExtra(EXTRA_PATH)?.toList().orEmpty()
         val empty = i.getIntArrayExtra(EXTRA_EMPTY)?.toList()
         WidgetSpot.seenFrom(this, i, plainHub = zone == null && !wheel && path.isEmpty() && empty == null && assignApp == null)
@@ -110,7 +112,7 @@ class FlickActivity : Activity(), FlickView.Listener {
                     v.reveal()
                 }
                 // An empty dot on the widget: offer to put an app there (if it's still empty).
-                empty != null && Store.menu(this).at(empty.dropLast(1))?.slots?.getOrNull(empty.last()) == null ->
+                empty != null && menuNow().at(empty.dropLast(1))?.slots?.getOrNull(empty.last()) == null ->
                     onEmptySpot(empty)
                 // Now's widget: level with the button tapped there, in the middle of the screen's width.
                 wheel -> v.openRing(emptyList(), Recognizer.Pt(v.width / 2f, at.y))
@@ -253,7 +255,7 @@ class FlickActivity : Activity(), FlickView.Listener {
     override fun onEmptySpot(path: List<Int>): Boolean {
         if (lockPad) return false // no editing from the lock screen
         panelView?.let { root.removeView(it) }
-        val menu = Store.menu(this)
+        val menu = menuNow()
         val where = menu.describe(path)
         view.visibility = View.INVISIBLE
         val d = resources.displayMetrics.density
@@ -273,18 +275,18 @@ class FlickActivity : Activity(), FlickView.Listener {
             setTextColor(getColor(R.color.widget_text))
         })
         card.addView(TextView(this).apply {
-            text = "Pick an app to put there. It opens right away."
+            text = if (editing != null) "Pick what goes there." else "Pick an app to put there. It opens right away."
             textSize = 13f
             setTextColor(getColor(R.color.widget_subtext))
             setPadding(0, dp(2), 0, dp(4))
         })
         val newFolder = { _: View ->
             Dialogs.folderName(this, "Folder") { name ->
-                val fresh = Store.menu(this)
+                val fresh = menuNow()
                 val folder = fresh.at(path.dropLast(1))
                 if (folder != null && folder.slots[path.last()] == null) {
                     folder.slots[path.last()] = Slot.Folder(name)
-                    Store.saveMenu(this, fresh)
+                    saveNow(fresh)
                     WidgetRenderer.renderAll(this)
                 }
                 // Show the new (empty) folder's ring: tap its dots to fill it.
@@ -299,11 +301,11 @@ class FlickActivity : Activity(), FlickView.Listener {
             PickContactActivity.start(this) { p ->
                 picking = false
                 if (p != null) {
-                    val fresh = Store.menu(this)
+                    val fresh = menuNow()
                     val folder = fresh.at(path.dropLast(1))
                     if (folder != null && folder.slots[path.last()] == null) {
                         folder.slots[path.last()] = p
-                        Store.saveMenu(this, fresh)
+                        saveNow(fresh)
                         WidgetRenderer.renderAll(this)
                         Toast.makeText(this, "${Actions.actionVerb(p.action)} ${p.name} → $where", Toast.LENGTH_SHORT).show()
                     }
@@ -315,11 +317,11 @@ class FlickActivity : Activity(), FlickView.Listener {
             picking = true // its picture picker may cover us
             Dialogs.link(this, onCancel = { picking = false }) { l ->
                 picking = false
-                val fresh = Store.menu(this)
+                val fresh = menuNow()
                 val folder = fresh.at(path.dropLast(1))
                 if (folder != null && folder.slots[path.last()] == null) {
                     folder.slots[path.last()] = l
-                    Store.saveMenu(this, fresh)
+                    saveNow(fresh)
                     WidgetRenderer.renderAll(this)
                     Toast.makeText(this, "${l.name} → $where", Toast.LENGTH_SHORT).show()
                 }
@@ -327,17 +329,36 @@ class FlickActivity : Activity(), FlickView.Listener {
             }
         }
         val picker = AppPicker(this, newFolder, newPerson, newLink) { app, _ ->
-            val fresh = Store.menu(this)
+            if (editing != null) {
+                place(path, app, panel)
+                return@AppPicker
+            }
+            val fresh = menuNow()
             val folder = fresh.at(path.dropLast(1))
             if (folder != null && folder.slots[path.last()] == null) {
                 folder.slots[path.last()] = app
-                Store.saveMenu(this, fresh)
+                saveNow(fresh)
                 Toast.makeText(this, "${app.label} → $where", Toast.LENGTH_SHORT).show()
             }
             val c = card
             onLaunch(app, fresh.names(path.dropLast(1)), c.width / 2f, c.top.toFloat())
         }.apply { this.menu = menu }
-        card.addView(picker, LinearLayout.LayoutParams(-1, (resources.displayMetrics.heightPixels * 0.62f).toInt()))
+        val z = editing
+        val high = (resources.displayMetrics.heightPixels * 0.62f).toInt()
+        if (z == null) {
+            card.addView(picker, LinearLayout.LayoutParams(-1, high))
+        } else {
+            // A wheel: what its app offers, in a grid; the usual picker is one tap away.
+            val box = FrameLayout(this)
+            box.addView(
+                WheelPicker(this, ZoneLink.options(this, z), menu, onNewFolder = { newFolder(box) }, onMore = {
+                    box.removeAllViews()
+                    box.addView(picker, FrameLayout.LayoutParams(-1, -1))
+                }) { s -> place(path, s, panel) },
+                FrameLayout.LayoutParams(-1, -1),
+            )
+            card.addView(box, LinearLayout.LayoutParams(-1, high))
+        }
 
         panel = FrameLayout(this).apply {
             setBackgroundColor(0x88000000.toInt())
@@ -356,6 +377,33 @@ class FlickActivity : Activity(), FlickView.Listener {
         panelView = panel
         panel.requestApplyInsets()
         return true
+    }
+
+    /** The wheel being edited; null: the apps. */
+    private var editing: Zone? = null
+
+    private fun menuNow(): Slot.Folder = editing?.let { ZoneLink.wheel(this, it) ?: Slot.Folder(it.title) } ?: Store.menu(this)
+
+    private fun saveNow(m: Slot.Folder) {
+        val z = editing
+        if (z != null) Store.setWheel(this, z, m) else Store.saveMenu(this, m)
+    }
+
+    /** Puts [s] on a wheel's empty spot and shows the ring with it (without doing it). */
+    private fun place(path: List<Int>, s: Slot, panel: View) {
+        val m = menuNow()
+        val folder = m.at(path.dropLast(1))
+        if (folder != null && folder.slots[path.last()] == null) {
+            folder.slots[path.last()] = s
+            saveNow(m)
+            Toast.makeText(this, "${s.label} → ${m.describe(path)}", Toast.LENGTH_SHORT).show()
+        }
+        root.removeView(panel)
+        view.useMenu(menuNow())
+        view.visibility = View.VISIBLE
+        view.openRing(path.dropLast(1), Recognizer.Pt(view.width / 2f, view.height / 2f))
+        view.reveal()
+        WidgetRenderer.renderAll(this)
     }
 
     /** Sends an answer (or a feeling) to Now. */
@@ -440,8 +488,8 @@ class FlickActivity : Activity(), FlickView.Listener {
         fun lockIntent(ctx: Context): Intent = intent(ctx).putExtra(EXTRA_LOCK, true)
 
         /** An empty spot tapped on the widget: straight to the app picker for it. */
-        fun emptyIntent(ctx: Context, path: List<Int>): Intent =
-            intent(ctx).putExtra(EXTRA_EMPTY, path.toIntArray())
+        fun emptyIntent(ctx: Context, path: List<Int>, zone: Zone? = null): Intent =
+            intent(ctx).putExtra(EXTRA_EMPTY, path.toIntArray()).apply { if (zone != null) putExtra(Zones.EXTRA_ZONE, zone.id) }
         private const val EXTRA_ASSIGN_PKG = "assign_pkg"
         private const val EXTRA_ASSIGN_LABEL = "assign_label"
         private const val EXTRA_ASSIGN_SLOT = "assign_slot"

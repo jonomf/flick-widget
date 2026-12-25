@@ -50,7 +50,7 @@ sealed class Slot {
 
     /**
      * Something another app does when picked (a zone's ring, docs/ZONES.md): Flick sends its [key] back.
-     * Never saved in the menu. [art] is a picture's address, drawn instead of [glyph].
+     * Saved as its key only (Wheels.kt). [art] is a picture's address, drawn instead of [glyph].
      */
     class Act(val zone: Zone, val key: String, override val label: String, val glyph: String, val art: String? = null) : Slot()
 
@@ -64,9 +64,13 @@ sealed class Slot {
         val slots: MutableList<Slot?> = MutableList(SLOTS) { null },
         val answer: Doing.Answer? = null,
         val glyph: String? = null,
+        /** Set on a list its app fills (recent music, a walk under way): its contents aren't yours to edit. */
+        val live: Live? = null,
     ) : Slot() {
         override val label: String get() = name
     }
+
+    class Live(val zone: Zone, val key: String)
 
     companion object {
         const val SLOTS = 8

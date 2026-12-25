@@ -46,7 +46,8 @@ object Zones {
 
     /** How a zone stands: its big symbol (or picture), a title and one line. [on]: something's going on. */
     class State(val glyph: String, val title: String, val line: String, val art: String?, val on: Boolean)
-    class Sent(val at: Long, val state: State, val ring: Slot.Folder)
+    /** [ring]: its own arrangement. [options]: everything it offers, to build another from. */
+    class Sent(val at: Long, val state: State, val ring: Slot.Folder, val options: List<Slot>)
 
     fun parse(zone: Zone, json: String?): Sent? {
         if (json.isNullOrBlank()) return null
@@ -54,34 +55,59 @@ object Zones {
             val o = JSONObject(json)
             if (o.optInt("v", 0) < 1) return null
             val s = o.optJSONObject("state") ?: JSONObject()
+            val ring = folder(zone, zone.title, "", o.optJSONArray("ring") ?: JSONArray(), null, 0)
             Sent(
                 o.optLong("at"),
                 State(s.optString("glyph"), s.optString("title"), s.optString("line"), s.optStr("art"), s.optBoolean("on")),
-                folder(zone, zone.title, "", o.optJSONArray("ring") ?: JSONArray(), null, 0),
+                ring, options(zone, o.optJSONArray("options"), ring),
             )
         }.getOrNull()
     }
 
     private const val MAX_DEPTH = 4
 
+    /** What [list] offers, then whatever the ring has besides (all there is, from an app that sends no list). */
+    private fun options(zone: Zone, list: JSONArray?, ring: Slot.Folder): List<Slot> {
+        val out = LinkedHashMap<String, Slot>()
+        fun add(s: Slot?) { Wheels.keyOf(s)?.let { out.putIfAbsent(it, s!!) } }
+        for (k in 0 until (list?.length() ?: 0)) list!!.optJSONObject(k)?.let { add(item(zone, it, 0, 0)) }
+        fun walk(f: Slot.Folder) {
+            f.slots.forEachIndexed { i, s ->
+                if (s is Slot.Folder && s.live == null) walk(s)
+                else if (s is Slot.Folder) add(Slot.Folder(s.name, MutableList(Slot.SLOTS) { s.slots[(it + i) % Slot.SLOTS] }, null, s.glyph, s.live))
+                else add(s)
+            }
+        }
+        walk(ring)
+        return out.values.toList()
+    }
+
+    /** One item at direction [at]: an action (`key`), a folder (`ring`), or a list its app fills (both). */
+    private fun item(zone: Zone, o: JSONObject, at: Int, depth: Int): Slot? {
+        val label = o.optString("label")
+        val sub = o.optJSONArray("ring")
+        val key = o.optString("key")
+        val g = o.optString("glyph").ifBlank { label.take(1) }
+        return when {
+            sub != null && sub.length() > 0 && depth < MAX_DEPTH -> folder(
+                zone, label, g, sub, at, depth + 1, if (key.isEmpty()) null else Slot.Live(zone, key),
+            )
+            key.isNotEmpty() -> Slot.Act(zone, key, label, g, o.optStr("art"))
+            else -> null
+        }
+    }
+
     /**
      * Top-level items say their direction (`at`, 0 = up, clockwise), so directions never move. Inside
      * a folder the first item is straight on, like Now's groups, then clear turns away.
      */
-    private fun folder(zone: Zone, name: String, glyph: String, items: JSONArray, from: Int?, depth: Int): Slot.Folder {
-        val f = Slot.Folder(name, glyph = glyph.ifEmpty { null })
+    private fun folder(zone: Zone, name: String, glyph: String, items: JSONArray, from: Int?, depth: Int, live: Slot.Live? = null): Slot.Folder {
+        val f = Slot.Folder(name, glyph = glyph.ifEmpty { null }, live = live)
         for (k in 0 until minOf(items.length(), Slot.SLOTS)) {
             val o = items.optJSONObject(k) ?: continue
             val at = if (from == null) o.optInt("at", k) else Doing.actSlot(from, k)
             if (at !in 0 until Slot.SLOTS) continue
-            val label = o.optString("label")
-            val sub = o.optJSONArray("ring")
-            val g = o.optString("glyph").ifBlank { label.take(1) }
-            f.slots[at] = when {
-                sub != null && sub.length() > 0 && depth < MAX_DEPTH -> folder(zone, label, g, sub, at, depth + 1)
-                o.optString("key").isNotEmpty() -> Slot.Act(zone, o.optString("key"), label, g, o.optStr("art"))
-                else -> null
-            }
+            f.slots[at] = item(zone, o, at, depth)
         }
         return f
     }
@@ -93,17 +119,18 @@ object Zones {
     /** Where each zone sits in the "everything" ring. */
     val ALL_SLOTS = mapOf(Zone.NOW to 0, Zone.FEEL to 1, Zone.MEDIA to 2, Zone.APPS to 4, Zone.MOMMA to 6)
 
-    fun everything(ring: Doing.Ring?, apps: Slot.Folder, sent: Map<Zone, Sent?>): Slot.Folder {
+    /** [wheels]: your own layouts, where you've changed one. */
+    fun everything(ring: Doing.Ring?, apps: Slot.Folder, sent: Map<Zone, Sent?>, wheels: Map<Zone, Slot.Folder> = emptyMap()): Slot.Folder {
         val root = Slot.Folder(Zone.ALL.title)
         fun put(z: Zone, f: Slot.Folder, glyph: String?) {
             if (f.slots.any { it != null }) root.slots[ALL_SLOTS.getValue(z)] = Slot.Folder(z.title, f.slots, null, glyph)
         }
         ring?.let {
-            put(Zone.NOW, Doing.menu(it, apps), it.on?.let { on -> on.emoji.ifBlank { on.name.take(1) } } ?: Doing.GLYPH_NOTHING)
+            put(Zone.NOW, Doing.menu(it, apps, wheel = wheels[Zone.NOW]), it.on?.let { on -> on.emoji.ifBlank { on.name.take(1) } } ?: Doing.GLYPH_NOTHING)
             put(Zone.FEEL, Doing.feelMenu(), Doing.faceGlyph(it.mood?.face ?: 4))
         }
         put(Zone.APPS, apps, null)
-        sent.forEach { (z, s) -> if (s != null && z in ALL_SLOTS) put(z, s.ring, s.state.glyph.ifBlank { z.title.take(1) }) }
+        sent.forEach { (z, s) -> if (s != null && z in ALL_SLOTS) put(z, wheels[z] ?: s.ring, s.state.glyph.ifBlank { z.title.take(1) }) }
         return root
     }
 

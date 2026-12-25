@@ -23,6 +23,14 @@ object Store {
         prefs(ctx).edit().putString("menu", toJson(root).toString()).apply()
     }
 
+    /** Your own layout of a wheel ([Wheels]); null: as its app arranges it. */
+    fun wheel(ctx: Context, z: Zone): Slot.Folder? = prefs(ctx).getString("wheel_" + z.id, null)
+        ?.let { runCatching { folderFrom(JSONObject(it)) }.getOrNull() }
+
+    fun setWheel(ctx: Context, z: Zone, root: Slot.Folder?) = prefs(ctx).edit().apply {
+        if (root == null) remove("wheel_" + z.id) else putString("wheel_" + z.id, toJson(root).toString())
+    }.apply()
+
     // ---------------------------------------------------------------- backup
 
     /** Keeps the current menu aside before something replaces it whole (reset, restore). */
@@ -61,10 +69,13 @@ object Store {
             }
         }
         walk(root)
+        val wheels = JSONObject()
+        Wheels.EDITABLE.forEach { z -> wheel(ctx, z)?.let { walk(it); wheels.put(z.id, toJson(it)) } }
         return JSONObject()
             .put("flick_menu", 1)
             .put("saved", System.currentTimeMillis())
             .put("menu", toJson(root))
+            .put("wheels", wheels)
             .put("photos", photos)
             .toString(2)
     }
@@ -82,6 +93,10 @@ object Store {
                 f.writeBytes(android.util.Base64.decode(photos.getString(name), android.util.Base64.NO_WRAP))
             }
         }
+        // Now, Momma and Media as they were; a backup from before they could be changed leaves them be.
+        o.optJSONObject("wheels")?.let { w ->
+            Wheels.EDITABLE.forEach { z -> setWheel(ctx, z, w.optJSONObject(z.id)?.let { folderFrom(it) }) }
+        }
         snapshot(ctx)
         saveMenu(ctx, root)
         return root
@@ -96,13 +111,19 @@ object Store {
             .apply { if (s.photo != null) put("photo", s.photo) }
         is Slot.Contact -> JSONObject().put("contact", s.name).put("number", s.number).put("action", s.action)
             .apply { if (s.photo != null) put("photo", s.photo) }
-        is Slot.Act -> JSONObject() // another app's, never saved
-        is Slot.Folder -> JSONObject().put("folder", s.name).put("slots", JSONArray().apply {
-            s.slots.forEach { put(if (it == null) JSONObject.NULL else toJson(it)) }
-        })
+        is Slot.Act -> keyJson(s.zone, s.key, s.label, s.glyph)
+        is Slot.Folder -> s.live?.let { keyJson(it.zone, it.key, s.name, s.glyph.orEmpty()) }
+            ?: JSONObject().put("folder", s.name).put("slots", JSONArray().apply {
+                s.slots.forEach { put(if (it == null) JSONObject.NULL else toJson(it)) }
+            }).apply { if (s.glyph != null) put("glyph", s.glyph) }
     }
 
+    /** Another app's item is only its key; the name and symbol are for when that app no longer has it. */
+    private fun keyJson(z: Zone, key: String, label: String, glyph: String) =
+        JSONObject().put("act", key).put("zone", z.id).put("label", label).put("glyph", glyph)
+
     private fun slotFrom(o: JSONObject): Slot? = when {
+        o.has("act") -> Zone.of(o.optString("zone"))?.let { Slot.Act(it, o.getString("act"), o.optString("label"), o.optString("glyph")) }
         o.has("app") -> Slot.App(o.getString("app"), o.optString("label", o.getString("app")))
         o.has("folder") -> folderFrom(o)
         o.has("link") -> Slot.Link(
@@ -117,7 +138,7 @@ object Store {
     }
 
     private fun folderFrom(o: JSONObject): Slot.Folder {
-        val f = Slot.Folder(o.optString("folder", "Menu"))
+        val f = Slot.Folder(o.optString("folder", "Menu"), glyph = o.optString("glyph").ifEmpty { null })
         val arr = o.optJSONArray("slots") ?: JSONArray()
         for (i in 0 until Slot.SLOTS) {
             f.slots[i] = if (i < arr.length() && !arr.isNull(i)) slotFrom(arr.getJSONObject(i)) else null
