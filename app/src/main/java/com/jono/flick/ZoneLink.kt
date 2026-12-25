@@ -38,7 +38,11 @@ object ZoneLink {
     /** Does what was picked. False when the app isn't there (any more). */
     fun pick(ctx: Context, a: Slot.Act): Boolean {
         if (a.zone == Zone.NOW) {
-            if (a.key == Wheels.PANEL) return NowLink.openPanel(ctx)
+            if (a.key == Wheels.PANEL) {
+                val ok = NowLink.openPanel(ctx)
+                if (!ok) android.widget.Toast.makeText(ctx, "Couldn't open Now's panel. Is Now up to date?", android.widget.Toast.LENGTH_LONG).show()
+                return ok
+            }
             val answer = Wheels.answer(a.key, Doing.parse(Store.nowRing(ctx)))
             val at = System.currentTimeMillis()
             when {
