@@ -210,6 +210,10 @@ object Store {
     fun spotQuad(ctx: Context): Boolean = prefs(ctx).getBoolean("spot_quad", true)
     fun setSpotQuad(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean("spot_quad", v).apply()
 
+    /** The corners without backgrounds: just white lines between them and their symbols. */
+    fun quadClear(ctx: Context): Boolean = prefs(ctx).getBoolean("quad_clear", true)
+    fun setQuadClear(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean("quad_clear", v).apply()
+
     val QUAD_SIZES = listOf(96, 120, 144, 176)
     fun quadSizeDp(ctx: Context): Int = prefs(ctx).getInt("quad_size", 120)
     fun setQuadSizeDp(ctx: Context, v: Int) = prefs(ctx).edit().putInt("quad_size", v).apply()

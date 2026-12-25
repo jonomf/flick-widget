@@ -289,7 +289,57 @@ class SpotService : Service(), FlickView.Listener {
             invalidate()
         }
 
+        // White on whatever wallpaper is behind: a soft shadow keeps it readable on light ones.
+        private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            strokeWidth = dp(2f)
+            strokeCap = Paint.Cap.ROUND
+            setShadowLayer(dp(2f), 0f, 0f, 0x99000000.toInt())
+        }
+        private val clearInk = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            textAlign = Paint.Align.CENTER
+            setShadowLayer(dp(3f), 0f, dp(0.5f), 0x99000000.toInt())
+        }
+
+        /** No backgrounds: two white lines crossing, and a symbol in each corner. */
+        private fun drawClear(c: Canvas) {
+            val half = width / 2f
+            val end = dp(4f)
+            c.drawLine(half, end, half, height - end, line)
+            c.drawLine(end, half, width - end, half, line)
+            Quad.ZONES.forEachIndexed { k, z ->
+                val cx = half * (if (k % 2 == 0) 0.5f else 1.5f)
+                val cy = half * (if (k < 2) 0.5f else 1.5f)
+                if (z == Zone.APPS) {
+                    // Flick's own symbol, without its disc: eight directions around a centre.
+                    c.drawCircle(cx, cy, half * 0.07f, line)
+                    for (i in 0 until Slot.SLOTS) {
+                        val a = Math.toRadians(i * 45.0)
+                        val dx = kotlin.math.sin(a).toFloat() * half
+                        val dy = -kotlin.math.cos(a).toFloat() * half
+                        c.drawLine(cx + dx * 0.17f, cy + dy * 0.17f, cx + dx * 0.26f, cy + dy * 0.26f, line)
+                    }
+                } else {
+                    // ▶ and ⏸ as plain signs, not as emoji in a coloured box.
+                    val g = (glyphs[z] ?: "?").let { if (it == "▶" || it == "⏸") it + "\uFE0E" else it }
+                    clearInk.textSize = half * 0.54f
+                    c.drawText(g, cx, cy - (clearInk.ascent() + clearInk.descent()) / 2, clearInk)
+                }
+                // Something going on there: a dot in its outside corner.
+                if (z in lit) {
+                    val out = half * 0.14f
+                    c.drawCircle(if (k % 2 == 0) out else width - out, if (k < 2) out else height - out, dp(3f), line)
+                }
+            }
+            if (moving) c.drawRoundRect(dp(1f), dp(1f), width - dp(1f), height - dp(1f), half * 0.4f, half * 0.4f, ring)
+        }
+
         private fun drawCorners(c: Canvas) {
+            if (Store.quadClear(context)) {
+                drawClear(c)
+                return
+            }
             val gap = dp(2f)
             val half = width / 2f
             val inner = dp(8f)

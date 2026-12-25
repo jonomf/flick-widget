@@ -43,6 +43,7 @@ class MainActivity : Activity() {
     private lateinit var ringStayButton: Button
     private lateinit var spotSwitch: Switch
     private lateinit var quadSwitch: Switch
+    private lateinit var quadClearSwitch: Switch
     private lateinit var spotStatus: TextView
     private lateinit var spotSizeButton: Button
     private lateinit var spotHomeSwitch: Switch
@@ -202,6 +203,11 @@ class MainActivity : Activity() {
             setPadding(0, dp(6), 0, dp(6))
         }
         col.addView(quadSwitch)
+        quadClearSwitch = Switch(this).apply {
+            text = "No background: just white lines between the corners"
+            setPadding(0, dp(6), 0, dp(6))
+        }
+        col.addView(quadClearSwitch)
         pairSwitch = Switch(this).apply {
             text = "Two spots, one above the other: Now's wheel on top, apps below"
             setPadding(0, dp(6), 0, dp(6))
@@ -763,6 +769,13 @@ class MainActivity : Activity() {
         spotAutoSwitch.isChecked = Store.spotAuto(this)
         spotAutoSwitch.setOnCheckedChangeListener { _, v -> setSpotAuto(v) }
         val quad = Store.spotQuad(this)
+        quadClearSwitch.visibility = if (quad) View.VISIBLE else View.GONE
+        quadClearSwitch.setOnCheckedChangeListener(null)
+        quadClearSwitch.isChecked = Store.quadClear(this)
+        quadClearSwitch.setOnCheckedChangeListener { _, v ->
+            Store.setQuadClear(this, v)
+            SpotService.instance?.ringChanged() // redraws it
+        }
         quadSwitch.setOnCheckedChangeListener(null)
         quadSwitch.isChecked = quad
         quadSwitch.setOnCheckedChangeListener { _, v ->
