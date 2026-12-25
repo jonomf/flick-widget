@@ -29,6 +29,12 @@ Now's certificate): in the middle of the screen's width, level with the button.
 one. The top one opens Now's wheel and shows what's on; the bottom one goes straight to the apps. Hold
 either to drag both; the space between them is a setting.
 
+## Four corners
+
+The floating touch spot is one button in four corners, and the corner a flick or tap starts in picks the ring: Media top
+left, Apps top right, Momma bottom left, Now bottom right. Each corner shows how it stands. Feelings are part of Now:
+offered after an answer, or by tapping the ring's centre. Settings → Touch spot turns it back into one spot, or two.
+
 ## Zones
 
 A second widget, **Flick zones**, fills most of a home screen: Now, Feeling, Momma, Media, Apps and Everything, each

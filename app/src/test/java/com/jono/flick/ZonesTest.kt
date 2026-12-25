@@ -63,6 +63,13 @@ class ZonesTest {
         assertEquals(listOf(Zone.MEDIA, Zone.NOW), Zones.parseOrder("media,now,junk").take(2))
     }
 
+    @Test fun fourCorners() {
+        assertEquals(Zone.MEDIA, Quad.at(1f, 1f, 100f))
+        assertEquals(Zone.APPS, Quad.at(99f, 49f, 100f))
+        assertEquals(Zone.MOMMA, Quad.at(49f, 51f, 100f))
+        assertEquals(Zone.NOW, Quad.at(50f, 50f, 100f))
+    }
+
     @Test fun gridFromAnyCell() {
         val z = Zones.DEFAULT_ORDER
         val g = ZoneGrid(40, 300, 500, 400, 2, 3, z)

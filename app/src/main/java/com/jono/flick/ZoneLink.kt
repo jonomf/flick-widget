@@ -49,12 +49,12 @@ object ZoneLink {
     fun sent(ctx: Context, z: Zone): Zones.Sent? = Zones.parse(z, Store.zone(ctx, z))
 
     /** The view that draws and handles [z]'s ring, for the widget's screen and the touch layer alike. */
-    fun view(ui: Context, z: Zone, l: FlickView.Listener): FlickView {
+    fun view(ui: Context, z: Zone, l: FlickView.Listener, feelInNow: Boolean = false): FlickView {
         val nowRing = if (z == Zone.NOW || z == Zone.FEEL || z == Zone.ALL) Doing.parse(Store.nowRing(ui)) else null
         fun missing(what: String) = FlickView(ui, Slot.Folder(z.title), l).apply { useFixed(listOf(what, "isn't", "connected")) }
         return when (z) {
             Zone.APPS -> FlickView(ui, Store.menu(ui), l)
-            Zone.NOW -> if (nowRing == null) missing("Now") else FlickView(ui, Slot.Folder("Now"), l).apply { useNowOnly(nowRing) }
+            Zone.NOW -> if (nowRing == null) missing("Now") else FlickView(ui, Slot.Folder("Now"), l).apply { useNowOnly(nowRing, feelInNow) }
             Zone.FEEL -> if (nowRing == null) missing("Now") else FlickView(ui, Slot.Folder("Feeling"), l).apply { useFeelOnly() }
             Zone.ALL -> {
                 val apps = Store.menu(ui)
@@ -115,6 +115,7 @@ class ZoneReceiver : BroadcastReceiver() {
         val old = ZoneLink.sent(ctx, zone)
         if (old != null && old.at > fresh.at) return
         Store.setZone(ctx, zone, json)
+        SpotService.instance?.ringChanged() // its corner of the spot
         ZonesWidget.renderAll(ctx)
     }
 }

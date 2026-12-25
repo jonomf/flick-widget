@@ -121,9 +121,13 @@ class FlickView(
         outerLevels = 0
     }
 
+    /** Now's ring also holds the feelings: after an answer (optional, it fades), or by its centre. */
+    private var withFeel = false
+
     /** Now's ring by itself. */
-    fun useNowOnly(ring: Doing.Ring) {
+    fun useNowOnly(ring: Doing.Ring, feel: Boolean = false) {
         answerOnly = true
+        withFeel = feel
         doingRing = ring
         doingRoot = Doing.menu(ring, Slot.Folder("Apps"), overLock)
         phase = Phase.DOING
@@ -584,6 +588,11 @@ class FlickView(
                 phase = Phase.APPS
                 showRing(appsFolder(), ringAt, appsPath)
             }
+            phase == Phase.DOING && withFeel -> {
+                buzz(HapticFeedbackConstants.CONFIRM)
+                useFeelOnly() // asked for, so it stays like any ring
+                showRing(feelRoot, ringAt, emptyList())
+            }
             else -> listener.onClose()
         }
     }
@@ -598,7 +607,12 @@ class FlickView(
                 false
             }
             else -> if (answerOnly) {
-                listener.onClose()
+                if (withFeel) {
+                    phase = Phase.FEEL
+                    showRing(feelRoot, nextAt(anchor), emptyList())
+                } else {
+                    listener.onClose()
+                }
                 false
             } else {
                 answered = a
@@ -1611,7 +1625,7 @@ class FlickView(
                 if (android.text.format.DateFormat.is24HourFormat(context)) "H:mm" else "h:mm", ms,
             ).toString()
         }
-        drawLinesHub(c, o, lines, if (answerOnly) null else "Apps ›")
+        drawLinesHub(c, o, lines, if (withFeel) "Feeling ›" else if (answerOnly) null else "Apps ›")
     }
 
     private fun drawLinesHub(c: Canvas, o: Recognizer.Pt, lines: List<String>, foot: String?) {

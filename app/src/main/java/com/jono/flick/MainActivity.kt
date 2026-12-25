@@ -42,6 +42,7 @@ class MainActivity : Activity() {
     private lateinit var ringDelayButton: Button
     private lateinit var ringStayButton: Button
     private lateinit var spotSwitch: Switch
+    private lateinit var quadSwitch: Switch
     private lateinit var spotStatus: TextView
     private lateinit var spotSizeButton: Button
     private lateinit var spotHomeSwitch: Switch
@@ -166,6 +167,11 @@ class MainActivity : Activity() {
             setOnCheckedChangeListener { _, on -> setSpot(on) }
         }
         col.addView(spotSwitch)
+        quadSwitch = Switch(this).apply {
+            text = "Four corners, each its own ring"
+            setPadding(0, dp(6), 0, dp(6))
+        }
+        col.addView(quadSwitch)
         pairSwitch = Switch(this).apply {
             text = "Two spots, one above the other: Now's wheel on top, apps below"
             setPadding(0, dp(6), 0, dp(6))
@@ -196,9 +202,13 @@ class MainActivity : Activity() {
         col.addView(spotAutoSwitch)
         spotSizeButton = Button(this).apply {
             setOnClickListener {
-                val sizes = Store.SPOT_SIZES
-                val next = sizes[(sizes.indexOf(Store.spotSizeDp(this@MainActivity)) + 1) % sizes.size]
-                Store.setSpotSizeDp(this@MainActivity, next)
+                if (Store.spotQuad(this@MainActivity)) {
+                    val sizes = Store.QUAD_SIZES
+                    Store.setQuadSizeDp(this@MainActivity, sizes[(sizes.indexOf(Store.quadSizeDp(this@MainActivity)) + 1) % sizes.size])
+                } else {
+                    val sizes = Store.SPOT_SIZES
+                    Store.setSpotSizeDp(this@MainActivity, sizes[(sizes.indexOf(Store.spotSizeDp(this@MainActivity)) + 1) % sizes.size])
+                }
                 SpotService.sync(this@MainActivity)
                 showSpotState()
             }
@@ -675,9 +685,11 @@ class MainActivity : Activity() {
 
     private fun setSpotAuto(on: Boolean) {
         Store.setSpotAuto(this, on)
+        if (on) Store.setQuadPos(this, null)
         if (on && !WidgetSpot.snap(this)) {
             Toast.makeText(this, "Tap your Flick widget once (anywhere on it) and the spot will move there", Toast.LENGTH_LONG).show()
         }
+        SpotService.sync(this)
         showSpotState()
     }
 
@@ -685,7 +697,16 @@ class MainActivity : Activity() {
         spotAutoSwitch.setOnCheckedChangeListener(null)
         spotAutoSwitch.isChecked = Store.spotAuto(this)
         spotAutoSwitch.setOnCheckedChangeListener { _, v -> setSpotAuto(v) }
-        val pair = Store.spotPair(this)
+        val quad = Store.spotQuad(this)
+        quadSwitch.setOnCheckedChangeListener(null)
+        quadSwitch.isChecked = quad
+        quadSwitch.setOnCheckedChangeListener { _, v ->
+            Store.setSpotQuad(this, v)
+            SpotService.sync(this)
+            showSpotState()
+        }
+        pairSwitch.visibility = if (quad) View.GONE else View.VISIBLE
+        val pair = Store.spotPair(this) && !quad
         pairSwitch.setOnCheckedChangeListener(null)
         pairSwitch.isChecked = pair
         pairSwitch.setOnCheckedChangeListener { _, v -> setPair(v) }
@@ -705,12 +726,16 @@ class MainActivity : Activity() {
             SpotService.sync(this)
             showSpotState()
         }
-        spotSizeButton.text = "Spot size: ${Store.spotSizeDp(this)} dp (tap to change)"
+        spotSizeButton.text = "Spot size: ${if (quad) Store.quadSizeDp(this) else Store.spotSizeDp(this)} dp (tap to change)"
         a11yButton.text = if (FlickAccessibility.enabled(this)) "✓ Exact home-screen detection is on (accessibility)"
         else "Make home-screen detection exact (optional, accessibility)…"
         a11yButton.visibility = if (Store.spotHomeOnly(this)) View.VISIBLE else View.GONE
         lockButton.text = "Lock screen pad: ${Store.LOCK_NAMES[Store.lockMode(this)]} (tap to change)"
         spotStatus.text = when {
+            on && allowed && quad -> "✓ On. Top left media, top right apps, bottom left Momma, bottom right Now. The corner you start in " +
+                "picks the ring: draw from it, or tap it. Feelings are in Now: after an answer, or tap its centre. " +
+                "Hold still for about a second to drag it somewhere else." +
+                if (Store.spotHomeOnly(this) && !RecentApps.hasAccess(this)) " (Only-on-home needs usage access.)" else ""
             on && allowed && pair -> "✓ On. Top: what are you doing (it shows what's on), then your apps. Bottom: straight to your apps. " +
                 "Put a finger on one and draw, or tap it for its ring. Hold either still for about a second to drag both." +
                 if (Store.spotHomeOnly(this) && !RecentApps.hasAccess(this)) " (Only-on-home needs usage access.)" else ""

@@ -127,6 +127,16 @@ object Zones {
     }
 }
 
+/** The touch spot in four corners: where the finger lands picks the ring. */
+object Quad {
+    /** Top left, top right, bottom left, bottom right. */
+    val ZONES = listOf(Zone.MEDIA, Zone.APPS, Zone.MOMMA, Zone.NOW)
+
+    /** The corner at ([x], [y]) in a spot [size] wide and tall. */
+    fun at(x: Float, y: Float, size: Float): Zone =
+        ZONES[(if (y >= size / 2) 2 else 0) + (if (x >= size / 2) 1 else 0)]
+}
+
 /** Where the zones are on screen (pixels): equal cells, left to right, top to bottom. */
 data class ZoneGrid(val left: Int, val top: Int, val cellW: Int, val cellH: Int, val cols: Int, val rows: Int, val zones: List<Zone>) {
     val width get() = cellW * cols

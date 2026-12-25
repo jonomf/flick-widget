@@ -48,7 +48,7 @@ class SpotService : Service(), FlickView.Listener {
     private val main = Handler(Looper.getMainLooper())
 
     /** What a spot opens. ONE (the single spot): Now's wheel first or the apps, as the setting says. */
-    private enum class Role { ONE, NOW, APPS }
+    private enum class Role { ONE, NOW, APPS, QUAD }
     private val spots = LinkedHashMap<Role, SpotView>()
     /** The top-left corner of the spot, or of the two together, while it's shown or being moved. */
     private var corner = Pair(0, 0)
@@ -102,6 +102,7 @@ class SpotService : Service(), FlickView.Listener {
             }
         }
         if (Store.spotOn(this)) {
+            if (Store.spotQuad(this) && spots[Role.QUAD] == null) ZoneLink.requestAll(this) // how each stands now
             showSpot()
         } else {
             removeSpots()
@@ -127,14 +128,15 @@ class SpotService : Service(), FlickView.Listener {
 
     private fun dp(v: Float) = v * resources.displayMetrics.density
 
-    private fun roles() = if (Store.spotPair(this)) listOf(Role.NOW, Role.APPS) else listOf(Role.ONE)
+    private fun roles() = if (Store.spotQuad(this)) listOf(Role.QUAD) else if (Store.spotPair(this)) listOf(Role.NOW, Role.APPS) else listOf(Role.ONE)
 
     private fun removeSpots(keep: List<Role> = emptyList()) {
         (spots.keys - keep.toSet()).forEach { r -> spots.remove(r)?.let { runCatching { wm.removeView(it) } } }
     }
 
     private fun showSpot() {
-        val size = dp(Store.spotSizeDp(this).toFloat()).toInt()
+        val quad = Store.spotQuad(this)
+        val size = dp((if (quad) Store.quadSizeDp(this) else Store.spotSizeDp(this)).toFloat()).toInt()
         // The whole screen as it is right now (status and navigation bars included, this
         // orientation). Used only to keep the spot on screen; the saved place is never changed.
         val screen = wm.currentWindowMetrics.bounds
@@ -143,7 +145,9 @@ class SpotService : Service(), FlickView.Listener {
         val placed = moving && spots.keys == roles().toSet()
         removeSpots(keep = roles())
         if (!placed) {
-            corner = if (pair) {
+            corner = if (quad) {
+                Store.quadPos(this) ?: quadHome(size, screen.width(), screen.height())
+            } else if (pair) {
                 val tall = SpotLayout.height(2, size, dp(Store.pairGapDp(this).toFloat()).toInt())
                 // Not placed yet: the middle of the screen's width, a little below half way down.
                 (Store.pairX(this).takeIf { it >= 0 } ?: ((screen.width() - size) / 2)) to
@@ -156,6 +160,16 @@ class SpotService : Service(), FlickView.Listener {
         layOut(size)
         ringChanged()
         updateSpotVisibility()
+    }
+
+    /** Not placed by hand: around the middle of where the spot (or the two) already was. */
+    private fun quadHome(size: Int, w: Int, h: Int): Pair<Int, Int> {
+        val one = dp(Store.spotSizeDp(this).toFloat())
+        val pair = Store.spotPair(this) && Store.pairX(this) >= 0
+        val x = if (pair) Store.pairX(this) else Store.spotX(this).takeIf { it >= 0 } ?: (w - size - dp(16f).toInt())
+        val y = if (pair) Store.pairY(this) else Store.spotY(this).takeIf { it >= 0 } ?: (h - size - dp(120f).toInt())
+        val tall = if (pair) 2 * one + dp(Store.pairGapDp(this).toFloat()) else one
+        return (x + (one - size) / 2).toInt() to (y + (tall - size) / 2).toInt()
     }
 
     /** Puts each spot's window where [corner] says. */
@@ -183,8 +197,9 @@ class SpotService : Service(), FlickView.Listener {
         }
     }
 
-    /** Now's ring changed: the Now spot shows what's on. */
+    /** Now's ring or an app's zone changed: the spot shows how it stands. */
     fun ringChanged() {
+        spots[Role.QUAD]?.readCorners()
         val v = spots[Role.NOW] ?: return
         val ring = Doing.parse(Store.nowRing(this))
         v.glyph = ring?.let { r -> r.on?.let { it.emoji.ifBlank { it.name.take(1) } } ?: Doing.GLYPH_NOTHING }
@@ -234,13 +249,107 @@ class SpotService : Service(), FlickView.Listener {
                 Role.NOW -> "What are you doing?"
                 Role.APPS -> "Apps"
                 Role.ONE -> "Flick"
+                Role.QUAD -> "Flick: media top left, apps top right, Momma bottom left, Now bottom right"
             }
         }
 
         /** This spot's centre, in screen pixels. */
         private fun centre() = Recognizer.Pt(params.x + params.width / 2f, params.y + params.height / 2f)
 
+        // The four corners: a symbol each (null: Flick's own), what's going on outlined.
+        private var glyphs = mapOf<Zone, String>()
+        private var lit = setOf<Zone>()
+        private var cover: android.graphics.Bitmap? = null
+        private var coverOf: String? = null
+        private val shape = android.graphics.Path()
+
+        fun readCorners() {
+            val now = Doing.parse(Store.nowRing(context))
+            val momma = ZoneLink.sent(context, Zone.MOMMA)?.state
+            val media = ZoneLink.sent(context, Zone.MEDIA)?.state
+            glyphs = mapOf(
+                Zone.NOW to (now?.let { r -> r.on?.let { it.emoji.ifBlank { it.name.take(1) } } ?: Doing.GLYPH_NOTHING } ?: "?"),
+                Zone.MOMMA to (momma?.glyph?.ifBlank { null } ?: "?"),
+                Zone.MEDIA to (media?.glyph?.ifBlank { null } ?: "?"),
+            )
+            lit = setOfNotNull(
+                Zone.NOW.takeIf { now?.up?.phase == "CURRENT" || now?.up?.phase == "LATE" }, // a planned step is waiting
+                Zone.MOMMA.takeIf { momma?.on == true },
+                Zone.MEDIA.takeIf { media?.on == true },
+            )
+            val art = media?.art
+            if (art != coverOf) {
+                coverOf = art
+                if (art == null) cover = null
+                else Thread {
+                    val b = Icons.art(context, art, dp(72f).toInt())
+                    main.post { if (coverOf == art) { cover = b; invalidate() } }
+                }.start()
+            }
+            invalidate()
+        }
+
+        private fun drawCorners(c: Canvas) {
+            val gap = dp(2f)
+            val half = width / 2f
+            val inner = dp(8f)
+            val outer = width * 0.24f
+            Quad.ZONES.forEachIndexed { k, z ->
+                val l = if (k % 2 == 0) gap else half + gap / 2
+                val t = if (k < 2) gap else half + gap / 2
+                val s = half - gap * 1.5f
+                // Rounder on the outside corner, so the four read as one button.
+                val r = FloatArray(8) { inner }
+                val o = intArrayOf(0, 1, 3, 2)[k] // Path's corners go clockwise from top left
+                r[2 * o] = outer
+                r[2 * o + 1] = outer
+                shape.reset()
+                shape.addRoundRect(l, t, l + s, t + s, r, android.graphics.Path.Direction.CW)
+                disc.alpha = if (moving) 255 else 210
+                c.drawPath(shape, disc)
+                val cx = l + s / 2
+                val cy = t + s / 2
+                val art = cover.takeIf { z == Zone.MEDIA }
+                when {
+                    z == Zone.APPS -> {
+                        val h = (s * 0.36f).toInt()
+                        icon?.setBounds((cx - h).toInt(), (cy - h).toInt(), (cx + h).toInt(), (cy + h).toInt())
+                        icon?.alpha = 255
+                        icon?.draw(c)
+                    }
+                    art != null -> {
+                        c.save()
+                        c.clipPath(shape)
+                        val f = s / minOf(art.width, art.height)
+                        c.translate(cx - art.width * f / 2, cy - art.height * f / 2)
+                        c.scale(f, f)
+                        c.drawBitmap(art, 0f, 0f, null)
+                        c.restore()
+                        c.drawCircle(cx, cy, s * 0.24f, disc)
+                        symbol(c, glyphs[z].orEmpty(), cx, cy, s * 0.26f)
+                    }
+                    else -> symbol(c, glyphs[z] ?: "?", cx, cy, s * 0.5f)
+                }
+                if (z in lit || moving) c.drawPath(shape, if (moving) ring else edge)
+            }
+        }
+
+        private val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = dp(2f)
+            color = ctx.getColor(R.color.accent_text)
+        }
+
+        private fun symbol(c: Canvas, s: String, x: Float, y: Float, size: Float) {
+            ink.textSize = size
+            c.drawText(s, x, y - (ink.ascent() + ink.descent()) / 2, ink)
+        }
+
         override fun onDraw(c: Canvas) {
+            if (role == Role.QUAD) {
+                drawCorners(c)
+                return
+            }
             val pad = dp(4f).toInt()
             val g = glyph
             if (g != null) {
@@ -280,7 +389,8 @@ class SpotService : Service(), FlickView.Listener {
                     removeCallbacks(longPress)
                     postDelayed(longPress, LONG_PRESS_MS)
                     if (layer?.busy == false) closeLayer() // the last stroke's, about to go
-                    val l = openLayer(role) ?: return true
+                    val l = (if (role == Role.QUAD) openZone(Quad.at(e.x, e.y, width.toFloat()), feelInNow = true) else openLayer(role))
+                        ?: return true
                     drawing = this
                     l.beginFromSpot(toLayer(l, centre()), raw(l, e).x, raw(l, e).y, e.eventTime)
                 }
@@ -317,7 +427,10 @@ class SpotService : Service(), FlickView.Listener {
                     // Letting go (after a drag or a tap) saves the place and ends placement.
                     // Placed by hand, so stop snapping it back onto the widget.
                     val (x, y) = grab()
-                    if (Store.spotPair(this@SpotService)) {
+                    if (role == Role.QUAD) {
+                        Store.setQuadPos(this@SpotService, x to y)
+                        Store.setSpotAuto(this@SpotService, false)
+                    } else if (Store.spotPair(this@SpotService)) {
                         Store.setPairPos(this@SpotService, x, y)
                     } else {
                         if (hypot(e.rawX - downRaw.x, e.rawY - downRaw.y) > dp(8f)) Store.setSpotAuto(this@SpotService, false)
@@ -369,9 +482,9 @@ class SpotService : Service(), FlickView.Listener {
     }
 
     /** A zone's own ring. */
-    private fun openZone(z: Zone): FlickView? {
+    private fun openZone(z: Zone, feelInNow: Boolean = false): FlickView? {
         layer?.let { return it }
-        val v = ZoneLink.view(overlayContext(), z, this)
+        val v = ZoneLink.view(overlayContext(), z, this, feelInNow)
         ZoneLink.request(this, z)
         NowLink.onRing = if (z == Zone.NOW) { r -> if (layer === v) v.updateDoing(r) } else null
         return addLayer(v)

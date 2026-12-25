@@ -185,6 +185,22 @@ object Store {
     fun spotSizeDp(ctx: Context): Int = prefs(ctx).getInt("spot_size", 56)
     fun setSpotSizeDp(ctx: Context, v: Int) = prefs(ctx).edit().putInt("spot_size", v).apply()
 
+    /** The spot in four corners ([Quad]), each opening its own ring. Comes before [spotPair]. */
+    fun spotQuad(ctx: Context): Boolean = prefs(ctx).getBoolean("spot_quad", true)
+    fun setSpotQuad(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean("spot_quad", v).apply()
+
+    val QUAD_SIZES = listOf(96, 120, 144, 176)
+    fun quadSizeDp(ctx: Context): Int = prefs(ctx).getInt("quad_size", 120)
+    fun setQuadSizeDp(ctx: Context, v: Int) = prefs(ctx).edit().putInt("quad_size", v).apply()
+
+    /** Its corner on screen in pixels once placed by hand; null: centred where the plain spot goes. */
+    fun quadPos(ctx: Context): Pair<Int, Int>? = prefs(ctx).run {
+        if (contains("quad_x")) getInt("quad_x", 0) to getInt("quad_y", 0) else null
+    }
+    fun setQuadPos(ctx: Context, p: Pair<Int, Int>?) = prefs(ctx).edit().apply {
+        if (p == null) remove("quad_x").remove("quad_y") else putInt("quad_x", p.first).putInt("quad_y", p.second)
+    }.apply()
+
     /** Two touch spots, one above the other: Now's wheel on top, the apps below. */
     fun spotPair(ctx: Context): Boolean = prefs(ctx).getBoolean("spot_pair", false)
     fun setSpotPair(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean("spot_pair", v).apply()
