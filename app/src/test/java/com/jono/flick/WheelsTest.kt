@@ -76,4 +76,30 @@ class WheelsTest {
         assertEquals(listOf(2), Wheels.places(Wheels.resolve(mine, s.options))["recent:books"])
         assertEquals("in the app's own ring too", "play:a", ((Wheels.resolve(s.ring, s.options).slots[4] as Slot.Folder).slots[4] as Slot.Act).key)
     }
+
+    @Test fun mediasListsAreFoldersOfApps() {
+        val apps = { k: String -> if (k == "recent:books") listOf(Slot.App("p.a", "A"), Slot.App("p.b", "B")) else emptyList() }
+        val s = Zones.parse(Zone.MEDIA, media)!!
+        val w = Wheels.resolve(Wheels.withAppFolders(s.ring, apps), s.options)
+        val books = w.slots[4] as Slot.Folder
+        assertNull("yours to edit", books.live)
+        assertFalse(Wheels.insideLive(w, listOf(4)))
+        assertEquals("Books", books.name)
+        assertEquals("B", books.glyph)
+        assertEquals("first one straight on", "p.a", (books.slots[4] as Slot.App).pkg)
+        assertEquals(2, books.slots.count { it != null })
+        assertEquals("toggle", (w.slots[0] as Slot.Act).key)
+
+        // A layout saved while it was still a list, moved into a folder of yours.
+        val mine = Slot.Folder("Media").apply {
+            slots[1] = Slot.Folder("Mine").apply { slots[2] = Slot.Act(Zone.MEDIA, "recent:books", "Books", "B") }
+        }
+        val moved = (Wheels.withAppFolders(mine, apps).slots[1] as Slot.Folder).slots[2] as Slot.Folder
+        assertEquals("p.a", (moved.slots[2] as Slot.App).pkg)
+
+        // Once changed it stays as you left it.
+        books.slots[4] = null
+        assertNull((Wheels.withAppFolders(w, apps).slots[4] as Slot.Folder).slots[4])
+        assertTrue(Wheels.withAppFolders(s.options, apps).none { it is Slot.Folder && it.live != null })
+    }
 }

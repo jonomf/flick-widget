@@ -68,7 +68,27 @@ object ZoneLink {
     /** Everything [z]'s app offers for its wheel. */
     fun options(ctx: Context, z: Zone): List<Slot> =
         if (z == Zone.NOW) Doing.parse(Store.nowRing(ctx))?.let { Wheels.nowOptions(it) }.orEmpty()
-        else sent(ctx, z)?.options.orEmpty()
+        else sent(ctx, z)?.options.orEmpty().let { o ->
+            if (z == Zone.MEDIA) Wheels.withAppFolders(o) { mediaApps(ctx, it) } else o
+        }
+
+    /** The installed apps one of Media's folders starts with. Kept a while: opening the ring mustn't wait. */
+    private fun mediaApps(ctx: Context, key: String): List<Slot.App> {
+        val now = android.os.SystemClock.elapsedRealtime()
+        starters[key]?.let { (at, apps) -> if (now - at < STARTERS_MS) return apps }
+        val pm = ctx.packageManager
+        val apps = Wheels.MEDIA_APPS[key].orEmpty().mapNotNull { pkg ->
+            runCatching {
+                if (pm.getLaunchIntentForPackage(pkg) == null) null
+                else Slot.App(pkg, pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString())
+            }.getOrNull()
+        }
+        starters[key] = now to apps
+        return apps
+    }
+
+    private const val STARTERS_MS = 10 * 60_000L
+    private val starters = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, List<Slot.App>>>()
 
     /** [z]'s wheel as it is now: your layout, else its app's. Null when the app has never been heard from. */
     fun wheel(ctx: Context, z: Zone): Slot.Folder? {
@@ -83,7 +103,8 @@ object ZoneLink {
             options = s.options
             own = s.ring
         }
-        return Wheels.resolve(Store.wheel(ctx, z) ?: own, options)
+        val layout = Store.wheel(ctx, z) ?: own
+        return Wheels.resolve(if (z == Zone.MEDIA) Wheels.withAppFolders(layout) { mediaApps(ctx, it) } else layout, options)
     }
 
     /** What the centre of [z]'s wheel says. */

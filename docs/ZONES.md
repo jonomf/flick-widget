@@ -27,6 +27,9 @@ An item with both `key` and `ring` is a list the app fills itself (recent books)
 each key's label, symbol, picture and list from the latest `options`/`ring`. So keys must stay the same over time, and
 everything in `ring` should be in it whether or not it can act right now.
 
+Media's `recent:…` lists are the exception: Flick shows them as ordinary folders of apps (Music, Audiobooks, Podcasts),
+starting with the ones installed (`Wheels.MEDIA_APPS`), to fill and rearrange like any other folder.
+
 Directions should never move: leave a gap rather than closing up. `on` outlines the zone.
 Needs the permission `com.jono.flick.permission.ZONE` (`signature|knownSigner`, certificates in `res/values/now.xml`).
 On Android 14+ send with `setShareIdentityEnabled(true)`: each app can only set its own zone.

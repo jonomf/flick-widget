@@ -275,7 +275,7 @@ class FlickActivity : Activity(), FlickView.Listener {
             setTextColor(getColor(R.color.widget_text))
         })
         card.addView(TextView(this).apply {
-            text = if (editing != null) "Pick what goes there." else "Pick an app to put there. It opens right away."
+            text = if (editing != null) if (editing == Zone.MEDIA && path.size > 1) "Pick an app to put there." else "Pick what goes there." else "Pick an app to put there. It opens right away."
             textSize = 13f
             setTextColor(getColor(R.color.widget_subtext))
             setPadding(0, dp(2), 0, dp(4))
@@ -345,7 +345,8 @@ class FlickActivity : Activity(), FlickView.Listener {
         }.apply { this.menu = menu }
         val z = editing
         val high = (resources.displayMetrics.heightPixels * 0.62f).toInt()
-        if (z == null) {
+        if (z == null || (z == Zone.MEDIA && path.size > 1)) {
+            // The apps, or a folder on Media's wheel (Music, Audiobooks, Podcasts…): straight to the app list.
             card.addView(picker, LinearLayout.LayoutParams(-1, high))
         } else {
             // A wheel: what its app offers, in a grid; the usual picker is one tap away.

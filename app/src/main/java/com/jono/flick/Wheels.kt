@@ -93,6 +93,58 @@ object Wheels {
         return out
     }
 
+    // ---------------------------------------------------------------- Media's folders hold apps
+
+    private const val RECENT = "recent:"
+
+    /** Apps each of Media's folders starts with, if installed (best first). After that they're yours. */
+    val MEDIA_APPS = mapOf(
+        "recent:MUSIC" to listOf(
+            "com.google.android.apps.youtube.music", "com.spotify.music", "com.apple.android.music",
+            "com.amazon.mp3", "com.aspiro.tidal", "com.soundcloud.android", "com.bandcamp.android", "com.pandora.android",
+        ),
+        "recent:BOOKS" to listOf(
+            "com.overdrive.mobile.android.libby", "com.audible.application", "com.google.android.apps.books",
+            "com.hoopladigital.android", "fm.libro.librofm",
+        ),
+        "recent:PODCASTS" to listOf(
+            "au.com.shiftyjelly.pocketcasts", "de.danoeh.antennapod", "com.bambuna.podcastaddict", "fm.castbox.audiobook.radio.podcast",
+        ),
+    )
+
+    private fun isRecents(s: Slot?) = keyOf(s)?.startsWith(RECENT) == true
+
+    /** One of Media's lists of recent titles as an ordinary folder of [apps], the first straight on from [at]. */
+    private fun appFolder(s: Slot, at: Int, apps: (String) -> List<Slot.App>): Slot {
+        val glyph = if (s is Slot.Act) s.glyph else (s as Slot.Folder).glyph
+        val f = Slot.Folder(s.label, glyph = glyph?.ifEmpty { null })
+        apps(keyOf(s)!!).take(Slot.SLOTS).forEachIndexed { k, a -> f.slots[Doing.actSlot(at, k)] = a }
+        return f
+    }
+
+    /**
+     * Media's wheel with its lists of recent titles (Music, Audiobooks, Podcasts) as ordinary folders of
+     * apps, which you can fill and rearrange like any other. Layouts saved before that change too.
+     */
+    fun withAppFolders(layout: Slot.Folder, apps: (String) -> List<Slot.App>): Slot.Folder {
+        fun walk(f: Slot.Folder): Slot.Folder {
+            val out = Slot.Folder(f.name, glyph = f.glyph, live = f.live)
+            f.slots.forEachIndexed { i, s ->
+                out.slots[i] = when {
+                    s != null && isRecents(s) -> appFolder(s, i, apps)
+                    s is Slot.Folder && s.live == null -> walk(s)
+                    else -> s
+                }
+            }
+            return out
+        }
+        return walk(layout)
+    }
+
+    /** The same for what the picker offers. */
+    fun withAppFolders(options: List<Slot>, apps: (String) -> List<Slot.App>): List<Slot> =
+        options.map { if (isRecents(it)) appFolder(it, 0, apps) else it }
+
     /** Every key and where it sits. */
     fun places(root: Slot.Folder): Map<String, List<Int>> {
         val out = LinkedHashMap<String, List<Int>>()
