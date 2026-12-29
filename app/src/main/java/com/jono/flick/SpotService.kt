@@ -136,10 +136,12 @@ class SpotService : Service(), FlickView.Listener {
 
     private fun showSpot() {
         val quad = Store.spotQuad(this)
-        val size = dp((if (quad) Store.quadSizeDp(this) else Store.spotSizeDp(this)).toFloat()).toInt()
+        if (quad) Store.growQuad(this)
         // The whole screen as it is right now (status and navigation bars included, this
         // orientation). Used only to keep the spot on screen; the saved place is never changed.
         val screen = wm.currentWindowMetrics.bounds
+        val size = dp((if (quad) Store.quadSizeDp(this) else Store.spotSizeDp(this)).toFloat()).toInt()
+            .coerceAtMost(minOf(screen.width(), screen.height()))
         val pair = Store.spotPair(this)
         // (While they're being dragged, they stay under the finger.)
         val placed = moving && spots.keys == roles().toSet()
@@ -199,7 +201,7 @@ class SpotService : Service(), FlickView.Listener {
 
     /** Now's ring or an app's zone changed: the spot shows how it stands. */
     fun ringChanged() {
-        spots[Role.QUAD]?.readCorners()
+        spots[Role.QUAD]?.readScene()
         val v = spots[Role.NOW] ?: return
         val ring = Doing.parse(Store.nowRing(this))
         v.glyph = ring?.let { r -> r.on?.let { it.emoji.ifBlank { it.name.take(1) } } ?: Doing.GLYPH_NOTHING }
@@ -209,6 +211,8 @@ class SpotService : Service(), FlickView.Listener {
     private fun updateSpotVisibility() {
         val show = ((homeShown || !Store.spotHomeOnly(this)) && !covered) || moving || layer != null
         spots.values.forEach { it.visibility = if (show) View.VISIBLE else View.GONE }
+        // What the zones show steps back while a ring is open on top of it.
+        spots[Role.QUAD]?.alpha = if (layer != null) 0.12f else 1f
         updatePad()
     }
 
@@ -249,185 +253,58 @@ class SpotService : Service(), FlickView.Listener {
                 Role.NOW -> "What are you doing?"
                 Role.APPS -> "Apps"
                 Role.ONE -> "Flick"
-                Role.QUAD -> "Flick: media top left, apps top right, Momma bottom left, Now bottom right"
+                Role.QUAD -> "Flick: media top left, apps top right, Momma bottom left, Now bottom right, feeling in the middle"
             }
         }
 
         /** This spot's centre, in screen pixels. */
         private fun centre() = Recognizer.Pt(params.x + params.width / 2f, params.y + params.height / 2f)
 
-        // The four corners: a symbol each (null: Flick's own), what's going on outlined.
-        private var glyphs = mapOf<Zone, String>()
-        private var lit = setOf<Zone>()
-        private var cover: android.graphics.Bitmap? = null
-        private var coverOf: String? = null
-        private val shape = android.graphics.Path()
+        // The five zones ([Landscape]): what they show, read in the background whenever something changes.
+        private var scene = Scene()
+        private var land: Landscape? = null
+        private var landClear = false
+        private var readAt = 0L
 
-        fun readCorners() {
-            val now = Doing.parse(Store.nowRing(context))
-            val momma = ZoneLink.sent(context, Zone.MOMMA)?.state
-            val media = ZoneLink.sent(context, Zone.MEDIA)?.state
-            glyphs = mapOf(
-                Zone.NOW to (now?.let { r -> r.on?.let { it.emoji.ifBlank { it.name.take(1) } } ?: Doing.GLYPH_NOTHING } ?: "?"),
-                Zone.MOMMA to (momma?.glyph?.ifBlank { null } ?: "?"),
-                Zone.MEDIA to (media?.glyph?.ifBlank { null } ?: "?"),
-            )
-            lit = setOfNotNull(
-                Zone.NOW.takeIf { now?.up?.phase == "CURRENT" || now?.up?.phase == "LATE" }, // a planned step is waiting
-                Zone.MOMMA.takeIf { momma?.on == true },
-                Zone.MEDIA.takeIf { media?.on == true },
-            )
-            val art = media?.art
-            if (art != coverOf) {
-                coverOf = art
-                if (art == null) cover = null
-                else Thread {
-                    val b = Icons.art(context, art, dp(72f).toInt())
-                    main.post { if (coverOf == art) { cover = b; invalidate() } }
-                }.start()
-            }
+        fun readScene() {
+            if (role != Role.QUAD) return
+            readAt = SystemClock.uptimeMillis()
+            SceneLoader.load(context, params.width) { s -> main.post { scene = s; invalidate() } }
             invalidate()
         }
 
-        // White on whatever wallpaper is behind: a soft shadow keeps it readable on light ones.
-        private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE
-            strokeWidth = dp(2f)
-            strokeCap = Paint.Cap.ROUND
-            setShadowLayer(dp(2f), 0f, 0f, 0x99000000.toInt())
-        }
-        /** The lines between the corners: quieter than the symbols. */
-        private val divider = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0x73FFFFFF
-            strokeWidth = dp(1.5f)
-            strokeCap = Paint.Cap.ROUND
-            setShadowLayer(dp(1.5f), 0f, 0f, 0x40000000)
-        }
-        private val clearInk = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE
-            textAlign = Paint.Align.CENTER
-            setShadowLayer(dp(3f), 0f, dp(0.5f), 0x99000000.toInt())
-        }
-
-        private val coverPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-
-        /** No backgrounds: two faint white lines crossing, and a symbol in each corner (media: its cover). */
-        private fun drawClear(c: Canvas) {
-            val half = width / 2f
-            val end = dp(4f)
-            c.drawLine(half, end, half, height - end, divider)
-            c.drawLine(end, half, width - end, half, divider)
-            Quad.ZONES.forEachIndexed { k, z ->
-                val cx = half * (if (k % 2 == 0) 0.5f else 1.5f)
-                val cy = half * (if (k < 2) 0.5f else 1.5f)
-                val art = cover.takeIf { z == Zone.MEDIA }
-                if (art != null) {
-                    // The cover fills its corner, up to the lines.
-                    val gap = dp(3f)
-                    val s = half - gap
-                    val l = if (k % 2 == 0) 0f else half + gap
-                    val t = if (k < 2) 0f else half + gap
-                    val r = FloatArray(8) { dp(6f) }
-                    val o = intArrayOf(0, 1, 3, 2)[k]
-                    r[2 * o] = width * 0.24f
-                    r[2 * o + 1] = width * 0.24f
-                    shape.reset()
-                    shape.addRoundRect(l, t, l + s, t + s, r, android.graphics.Path.Direction.CW)
-                    c.save()
-                    c.clipPath(shape)
-                    val f = s / minOf(art.width, art.height)
-                    c.translate(l + (s - art.width * f) / 2, t + (s - art.height * f) / 2)
-                    c.scale(f, f)
-                    c.drawBitmap(art, 0f, 0f, coverPaint)
-                    c.restore()
-                }
-                if (z == Zone.APPS) {
-                    // Flick's own symbol, without its disc: eight directions around a centre.
-                    c.drawCircle(cx, cy, half * 0.07f, line)
-                    for (i in 0 until Slot.SLOTS) {
-                        val a = Math.toRadians(i * 45.0)
-                        val dx = kotlin.math.sin(a).toFloat() * half
-                        val dy = -kotlin.math.cos(a).toFloat() * half
-                        c.drawLine(cx + dx * 0.17f, cy + dy * 0.17f, cx + dx * 0.26f, cy + dy * 0.26f, line)
-                    }
-                } else {
-                    // ▶ and ⏸ as plain signs, not as emoji in a coloured box.
-                    val g = (glyphs[z] ?: "?").let { if (it == "▶" || it == "⏸") it + "\uFE0E" else it }
-                    clearInk.textSize = half * (if (art != null) 0.36f else 0.54f)
-                    c.drawText(g, cx, cy - (clearInk.ascent() + clearInk.descent()) / 2, clearInk)
-                }
-                // Something going on there: a dot in its outside corner.
-                if (z in lit) {
-                    val out = half * 0.14f
-                    c.drawCircle(if (k % 2 == 0) out else width - out, if (k < 2) out else height - out, dp(3f), line)
-                }
-            }
-            if (moving) c.drawRoundRect(dp(1f), dp(1f), width - dp(1f), height - dp(1f), half * 0.4f, half * 0.4f, ring)
-        }
-
-        private fun drawCorners(c: Canvas) {
-            if (Store.quadClear(context)) {
-                drawClear(c)
-                return
-            }
-            val gap = dp(2f)
-            val half = width / 2f
-            val inner = dp(8f)
-            val outer = width * 0.24f
-            Quad.ZONES.forEachIndexed { k, z ->
-                val l = if (k % 2 == 0) gap else half + gap / 2
-                val t = if (k < 2) gap else half + gap / 2
-                val s = half - gap * 1.5f
-                // Rounder on the outside corner, so the four read as one button.
-                val r = FloatArray(8) { inner }
-                val o = intArrayOf(0, 1, 3, 2)[k] // Path's corners go clockwise from top left
-                r[2 * o] = outer
-                r[2 * o + 1] = outer
-                shape.reset()
-                shape.addRoundRect(l, t, l + s, t + s, r, android.graphics.Path.Direction.CW)
-                disc.alpha = if (moving) 255 else 210
-                c.drawPath(shape, disc)
-                val cx = l + s / 2
-                val cy = t + s / 2
-                val art = cover.takeIf { z == Zone.MEDIA }
-                when {
-                    z == Zone.APPS -> {
-                        val h = (s * 0.36f).toInt()
-                        icon?.setBounds((cx - h).toInt(), (cy - h).toInt(), (cx + h).toInt(), (cy + h).toInt())
-                        icon?.alpha = 255
-                        icon?.draw(c)
-                    }
-                    art != null -> {
-                        c.save()
-                        c.clipPath(shape)
-                        val f = s / minOf(art.width, art.height)
-                        c.translate(cx - art.width * f / 2, cy - art.height * f / 2)
-                        c.scale(f, f)
-                        c.drawBitmap(art, 0f, 0f, null)
-                        c.restore()
-                        c.drawCircle(cx, cy, s * 0.24f, disc)
-                        symbol(c, glyphs[z].orEmpty(), cx, cy, s * 0.26f)
-                    }
-                    else -> symbol(c, glyphs[z] ?: "?", cx, cy, s * 0.5f)
-                }
-                if (z in lit || moving) c.drawPath(shape, if (moving) ring else edge)
+        /** Times on it ("42m") move on by themselves while it's showing. */
+        private val tick = object : Runnable {
+            override fun run() {
+                if (SystemClock.uptimeMillis() - readAt > REREAD_MS) readScene() else invalidate()
+                postDelayed(this, 60_000L)
             }
         }
 
-        private val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = dp(2f)
-            color = ctx.getColor(R.color.accent_text)
+        override fun onVisibilityAggregated(shown: Boolean) {
+            super.onVisibilityAggregated(shown)
+            if (role != Role.QUAD) return
+            removeCallbacks(tick)
+            if (!shown) return
+            // Back on the home screen: an app was probably just used.
+            if (SystemClock.uptimeMillis() - readAt > 2_000L) readScene()
+            postDelayed(tick, 60_000L)
         }
 
-        private fun symbol(c: Canvas, s: String, x: Float, y: Float, size: Float) {
-            ink.textSize = size
-            c.drawText(s, x, y - (ink.ascent() + ink.descent()) / 2, ink)
+        private fun drawZones(c: Canvas) {
+            val clear = Store.quadClear(context)
+            val l = land?.takeIf { landClear == clear } ?: Landscape(
+                resources.displayMetrics.density,
+                Landscape.Colors(context.getColor(R.color.btn_bg), context.getColor(R.color.btn_text), context.getColor(R.color.accent_text)),
+                clear,
+            ).also { land = it; landClear = clear }
+            l.draw(c, width.toFloat(), scene, System.currentTimeMillis())
+            if (moving) c.drawRoundRect(dp(1f), dp(1f), width - dp(1f), height - dp(1f), dp(18f), dp(18f), ring)
         }
 
         override fun onDraw(c: Canvas) {
             if (role == Role.QUAD) {
-                drawCorners(c)
+                drawZones(c)
                 return
             }
             val pad = dp(4f).toInt()
@@ -978,6 +855,8 @@ class SpotService : Service(), FlickView.Listener {
         private const val CHANNEL = "spot"
         /** How long an app opened from a ring may take to come up. */
         private const val LEAVE_MS = 1500L
+        /** How old what the zones show may get while they're on screen. */
+        private const val REREAD_MS = 5 * 60_000L
         const val ACTION_MOVE = "com.jono.flick.MOVE_SPOT"
         const val ACTION_OFF = "com.jono.flick.SPOT_OFF"
 

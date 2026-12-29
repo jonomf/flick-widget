@@ -44,6 +44,7 @@ class MainActivity : Activity() {
     private lateinit var spotSwitch: Switch
     private lateinit var quadSwitch: Switch
     private lateinit var quadClearSwitch: Switch
+    private lateinit var peopleButton: Button
     private lateinit var spotStatus: TextView
     private lateinit var spotSizeButton: Button
     private lateinit var spotHomeSwitch: Switch
@@ -199,15 +200,20 @@ class MainActivity : Activity() {
         }
         col.addView(spotSwitch)
         quadSwitch = Switch(this).apply {
-            text = "Four corners, each its own ring"
+            text = "Five zones, each its own ring: media, apps, Momma, Now, and feeling in the middle"
             setPadding(0, dp(6), 0, dp(6))
         }
         col.addView(quadSwitch)
         quadClearSwitch = Switch(this).apply {
-            text = "No background: just white lines between the corners"
+            text = "No background: just white lines between the zones"
             setPadding(0, dp(6), 0, dp(6))
         }
         col.addView(quadClearSwitch)
+        peopleButton = Button(this).apply {
+            text = "People's pictures…"
+            setOnClickListener { choosePerson() }
+        }
+        col.addView(peopleButton)
         pairSwitch = Switch(this).apply {
             text = "Two spots, one above the other: Now's wheel on top, apps below"
             setPadding(0, dp(6), 0, dp(6))
@@ -764,12 +770,50 @@ class MainActivity : Activity() {
         showSpotState()
     }
 
+    /** The people Now has named: tap one to choose the picture the touch spot shows for them. */
+    private fun choosePerson() {
+        val set = Store.people(this)
+        val names = (Store.met(this) + set.keys).distinctBy { People.key(it) }
+        if (names.isEmpty()) {
+            AlertDialog.Builder(this)
+                .setTitle("People's pictures")
+                .setMessage("Nobody yet. Once Now says who you're with, they appear here. People on your wheels already use the picture they have there.")
+                .setPositiveButton("OK", null)
+                .show()
+            return
+        }
+        val have = SceneLoader.pictures(this).keys
+        AlertDialog.Builder(this)
+            .setTitle("People's pictures")
+            .setItems(names.map { (if (People.match(it, have) != null) "✓ " else "") + it }.toTypedArray()) { _, i ->
+                val name = names[i]
+                fun pick() = PickContactActivity.pickPhoto(this) { photo ->
+                    if (photo != null) {
+                        Store.setPerson(this, name, photo)
+                        SpotService.instance?.ringChanged()
+                    }
+                }
+                if (set.keys.none { People.key(it) == People.key(name) }) pick()
+                else AlertDialog.Builder(this)
+                    .setTitle(name)
+                    .setPositiveButton("Choose another") { _, _ -> pick() }
+                    .setNeutralButton("Remove") { _, _ ->
+                        Store.setPerson(this, name, null)
+                        SpotService.instance?.ringChanged()
+                    }
+                    .setNegativeButton("Cancel", null)
+                    .show()
+            }
+            .show()
+    }
+
     private fun showSpotState() {
         spotAutoSwitch.setOnCheckedChangeListener(null)
         spotAutoSwitch.isChecked = Store.spotAuto(this)
         spotAutoSwitch.setOnCheckedChangeListener { _, v -> setSpotAuto(v) }
         val quad = Store.spotQuad(this)
         quadClearSwitch.visibility = if (quad) View.VISIBLE else View.GONE
+        peopleButton.visibility = quadClearSwitch.visibility
         quadClearSwitch.setOnCheckedChangeListener(null)
         quadClearSwitch.isChecked = Store.quadClear(this)
         quadClearSwitch.setOnCheckedChangeListener { _, v ->
@@ -810,8 +854,8 @@ class MainActivity : Activity() {
         a11yButton.visibility = if (Store.spotHomeOnly(this)) View.VISIBLE else View.GONE
         lockButton.text = "Lock screen pad: ${Store.LOCK_NAMES[Store.lockMode(this)]} (tap to change)"
         spotStatus.text = when {
-            on && allowed && quad -> "✓ On. Top left media, top right apps, bottom left Momma, bottom right Now. The corner you start in " +
-                "picks the ring: draw from it, or tap it. Tap a corner to open its ring, then drag things around or tap an empty dot to change it. Now's centre opens its full panel. " +
+            on && allowed && quad -> "✓ On. Top left media, top right apps, bottom left Momma, bottom right Now, feeling in the middle. The zone you start in " +
+                "picks the ring: draw from it, or tap it. Tap a zone to open its ring, then drag things around or tap an empty dot to change it. Now's centre opens its full panel. " +
                 "Hold still for about a second to drag it somewhere else." +
                 if (Store.spotHomeOnly(this) && !RecentApps.hasAccess(this)) " (Only-on-home needs usage access.)" else ""
             on && allowed && pair -> "✓ On. Top: what are you doing (it shows what's on), then your apps. Bottom: straight to your apps. " +

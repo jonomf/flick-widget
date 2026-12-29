@@ -93,6 +93,7 @@ class RingReceiver : BroadcastReceiver() {
         val old = Doing.parse(Store.nowRing(ctx))
         if (old != null && old.at > ring.at) return
         Store.setNowRing(ctx, json)
+        Store.meet(ctx, ring.on?.with.orEmpty().map { it.name })
         NowLink.onRing?.invoke(ring)
         SpotService.instance?.ringChanged() // the Now spot shows what's on
         ZonesWidget.renderAll(ctx)

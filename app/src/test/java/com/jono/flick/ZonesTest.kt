@@ -66,8 +66,22 @@ class ZonesTest {
     @Test fun fourCorners() {
         assertEquals(Zone.MEDIA, Quad.at(1f, 1f, 100f))
         assertEquals(Zone.APPS, Quad.at(99f, 49f, 100f))
-        assertEquals(Zone.MOMMA, Quad.at(49f, 51f, 100f))
-        assertEquals(Zone.NOW, Quad.at(50f, 50f, 100f))
+        assertEquals(Zone.MOMMA, Quad.at(20f, 51f, 100f))
+        assertEquals(Zone.NOW, Quad.at(80f, 50f, 100f))
+    }
+
+    @Test fun feelingIsInTheMiddle() {
+        assertEquals(Zone.FEEL, Quad.at(50f, 50f, 100f))
+        assertEquals(Zone.FEEL, Quad.at(50f, 34f, 100f))
+        assertEquals(Zone.MEDIA, Quad.at(37f, 37f, 100f))
+        assertEquals(Zone.NOW, Quad.at(63f, 63f, 100f))
+    }
+
+    @Test fun recentCoversWithoutTheOnePlaying() {
+        val s = Zones.parse(Zone.MEDIA, """{"v":1,"at":1,"state":{"glyph":"▶","title":"T","line":"L","art":"content://a","on":true},
+            "ring":[{"at":4,"label":"Books","glyph":"B","ring":[{"key":"x","label":"X","glyph":"x","art":"content://a"},
+            {"key":"y","label":"Y","glyph":"y","art":"content://b"},{"key":"z","label":"Z","glyph":"z","art":"content://b"}]}]}""")!!
+        assertEquals(listOf("content://b"), Zones.covers(s))
     }
 
     @Test fun gridFromAnyCell() {

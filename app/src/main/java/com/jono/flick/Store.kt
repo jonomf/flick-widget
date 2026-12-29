@@ -71,7 +71,14 @@ object Store {
         walk(root)
         val wheels = JSONObject()
         Wheels.EDITABLE.forEach { z -> wheel(ctx, z)?.let { walk(it); wheels.put(z.id, toJson(it)) } }
+        val people = JSONObject()
+        people(ctx).forEach { (name, p) ->
+            people.put(name, p)
+            val file = PickContactActivity.photoFile(ctx, p)
+            if (!photos.has(p) && file.exists()) photos.put(p, android.util.Base64.encodeToString(file.readBytes(), android.util.Base64.NO_WRAP))
+        }
         return JSONObject()
+            .put("people", people)
             .put("flick_menu", 1)
             .put("saved", System.currentTimeMillis())
             .put("menu", toJson(root))
@@ -97,6 +104,7 @@ object Store {
         o.optJSONObject("wheels")?.let { w ->
             Wheels.EDITABLE.forEach { z -> setWheel(ctx, z, w.optJSONObject(z.id)?.let { folderFrom(it) }) }
         }
+        o.optJSONObject("people")?.let { m -> m.keys().forEach { setPerson(ctx, it, m.getString(it)) } }
         snapshot(ctx)
         saveMenu(ctx, root)
         return root
@@ -214,9 +222,51 @@ object Store {
     fun quadClear(ctx: Context): Boolean = prefs(ctx).getBoolean("quad_clear", true)
     fun setQuadClear(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean("quad_clear", v).apply()
 
-    val QUAD_SIZES = listOf(96, 120, 144, 176)
-    fun quadSizeDp(ctx: Context): Int = prefs(ctx).getInt("quad_size", 120)
-    fun setQuadSizeDp(ctx: Context, v: Int) = prefs(ctx).edit().putInt("quad_size", v).apply()
+    val QUAD_SIZES = listOf(120, 176, 220, 264, 308, 352)
+    private const val QUAD_SIZE = 264
+    /** ("quad_size" was its size when it only showed four symbols.) */
+    fun quadSizeDp(ctx: Context): Int = prefs(ctx).getInt("land_size", QUAD_SIZE)
+
+    /** Grows or shrinks around its middle, wherever it was put. */
+    fun setQuadSizeDp(ctx: Context, v: Int) = resizeQuad(ctx, quadSizeDp(ctx), v)
+
+    private fun resizeQuad(ctx: Context, from: Int, to: Int) {
+        val by = ((from - to) / 2f * ctx.resources.displayMetrics.density).toInt()
+        val p = quadPos(ctx)
+        prefs(ctx).edit().putInt("land_size", to).apply {
+            if (p != null) putInt("quad_x", p.first + by).putInt("quad_y", p.second + by)
+        }.apply()
+    }
+
+    /** Once, after the update that made it bigger: its middle stays where it was. */
+    fun growQuad(ctx: Context) {
+        if (!prefs(ctx).contains("land_size")) resizeQuad(ctx, prefs(ctx).getInt("quad_size", 120), QUAD_SIZE)
+    }
+
+    // ---------------------------------------------------------------- people's pictures
+
+    /** Pictures you chose for people Now names: name → file ([PickContactActivity.photoFile]). */
+    fun people(ctx: Context): Map<String, String> = runCatching {
+        val o = JSONObject(prefs(ctx).getString("people", "{}")!!)
+        o.keys().asSequence().associateWith { o.getString(it) }
+    }.getOrDefault(emptyMap())
+
+    fun setPerson(ctx: Context, name: String, photo: String?) {
+        val m = people(ctx).filterKeys { People.key(it) != People.key(name) } + (if (photo != null) mapOf(name to photo) else emptyMap())
+        prefs(ctx).edit().putString("people", JSONObject(m).toString()).apply()
+    }
+
+    /** Everyone Now has named so far, latest first, to give pictures to. */
+    fun met(ctx: Context): List<String> = runCatching {
+        JSONArray(prefs(ctx).getString("people_met", "[]")).let { a -> (0 until a.length()).map { a.getString(it) } }
+    }.getOrDefault(emptyList())
+
+    fun meet(ctx: Context, names: List<String>) {
+        if (names.isEmpty()) return
+        val old = met(ctx)
+        val all = (names + old).distinctBy { People.key(it) }.take(40)
+        if (all != old) prefs(ctx).edit().putString("people_met", JSONArray(all).toString()).apply()
+    }
 
     /** Its corner on screen in pixels once placed by hand; null: centred where the plain spot goes. */
     fun quadPos(ctx: Context): Pair<Int, Int>? = prefs(ctx).run {
@@ -277,7 +327,7 @@ object Store {
     fun setSpotAuto(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean("spot_auto", v).apply()
 
     /** Show the spot only while the home screen is showing (needs usage access). */
-    fun spotHomeOnly(ctx: Context): Boolean = prefs(ctx).getBoolean("spot_home", false)
+    fun spotHomeOnly(ctx: Context): Boolean = prefs(ctx).getBoolean("spot_home", spotQuad(ctx)) // it's big: not over other apps
     fun setSpotHomeOnly(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean("spot_home", v).apply()
 
     fun dwellMs(ctx: Context): Long = prefs(ctx).getLong("dwell", 300L)

@@ -38,7 +38,16 @@ object Doing {
         val feel: Int? = null,
     )
 
-    class On(val act: Long, val name: String, val emoji: String, val title: String?, val since: Long)
+    /** Something with a name and maybe an emoji: another activity, a person, a place, a feeling's word. */
+    class Thing(val name: String, val emoji: String) {
+        val symbol: String get() = emoji.ifBlank { name.take(1).uppercase() }
+        val label: String get() = listOf(emoji, name).filter { it.isNotBlank() }.joinToString(" ")
+    }
+    /** [also]: the other activities on it; [with]: who's there. (Only from a Now that says.) */
+    class On(
+        val act: Long, val name: String, val emoji: String, val title: String?, val since: Long,
+        val also: List<Thing> = emptyList(), val with: List<Thing> = emptyList(), val place: Thing? = null, val context: Thing? = null,
+    )
     class Up(val ref: String, val title: String, val line: String, val phase: String, val tap: String)
     class Act(val id: Long, val name: String, val emoji: String)
     class Group(val name: String, val acts: List<Act>)
@@ -51,9 +60,11 @@ object Doing {
         val spare: List<Pick>,
         /** The last feeling noted today, if Now says. */
         val mood: Mood? = null,
+        /** Nothing on: since when. */
+        val idle: Long? = null,
     )
     /** [face]: 1 (frown) to 5 (smile). */
-    class Mood(val face: Int, val name: String, val at: Long)
+    class Mood(val face: Int, val name: String, val at: Long, val emoji: String = "", val tags: List<Thing> = emptyList())
 
     // ---------------------------------------------------------------- reading Now's ring
 
@@ -67,6 +78,7 @@ object Doing {
                 On(
                     it.optLong("act"), it.optString("name"), it.optString("emoji"),
                     it.optStr("title"), it.optLong("since"),
+                    things(it, "also"), things(it, "with"), thing(it.optJSONObject("place")), thing(it.optJSONObject("context")),
                 )
             }
             val up = o.optJSONObject("up")?.let {
@@ -91,12 +103,15 @@ object Doing {
                 }
             }.distinct().take(2)
             val mood = o.optJSONObject("mood")?.let { m ->
-                m.optInt("face").takeIf { it in 1..5 }?.let { Mood(it, m.optString("name"), m.optLong("at")) }
+                m.optInt("face").takeIf { it in 1..5 }?.let { Mood(it, m.optString("name"), m.optLong("at"), m.optString("emoji"), things(m, "tags")) }
             }
-            Ring(o.optLong("at"), on, up, o.optBoolean("lock", false), groups, spare, mood)
+            Ring(o.optLong("at"), on, up, o.optBoolean("lock", false), groups, spare, mood, o.optLong("idle").takeIf { it > 0 })
         }.getOrNull()
     }
 
+    private fun thing(o: JSONObject?): Thing? =
+        o?.let { Thing(it.optString("name"), it.optString("emoji")) }?.takeIf { it.name.isNotBlank() || it.emoji.isNotBlank() }
+    private fun things(o: JSONObject, k: String): List<Thing> = o.optJSONArray(k)?.objects().orEmpty().mapNotNull { thing(it) }
     private fun JSONObject.optStr(k: String): String? = if (has(k) && !isNull(k)) optString(k).ifEmpty { null } else null
     private fun JSONArray.objects(): List<JSONObject> = (0 until length()).mapNotNull { optJSONObject(it) }
 

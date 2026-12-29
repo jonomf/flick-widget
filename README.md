@@ -29,12 +29,21 @@ Now's certificate): in the middle of the screen's width, level with the button.
 one. The top one opens Now's wheel and shows what's on; the bottom one goes straight to the apps. Hold
 either to drag both; the space between them is a setting.
 
-## Four corners
+## Five zones
 
-The floating touch spot is one button in four corners, and the corner a flick or tap starts in picks the ring: Media top
-left, Apps top right, Momma bottom left, Now bottom right. Each corner shows how it stands. Now's centre
-opens Now's full panel. Media's Music, Audiobooks and
-Podcasts are folders of apps. Every wheel can be changed on the ring itself (drag, or tap an empty dot) or in Settings → Wheels. Settings → Touch spot turns it back into one spot, or two.
+The floating touch spot is one button in five zones, and the zone a flick or tap starts in picks the ring: Media top
+left, Apps top right, Momma bottom left, Now bottom right, Feeling in the middle. Each shows how it stands, as a small
+pile of pictures with a few words (`Landscape.kt`, gathered by `SceneLoader.kt`):
+
+- **Now**: the emoji of everything that's on, stacked; the people there as round pictures; how long, where, the next planned step.
+- **Media**: the cover with play or pause on it, recent covers behind it, title and line.
+- **Momma**: her symbol, title and line. **Apps**: what you opened last.
+- **Feeling**: the last one, how long ago, and the words chosen with it. It fades after six hours.
+
+People's pictures come from the people on your wheels (same name), or Settings → People's pictures. Without one: their
+emoji or initials. Smaller sizes leave out words first. Now's centre opens Now's full panel. Media's Music, Audiobooks
+and Podcasts are folders of apps. Every wheel can be changed on the ring itself (drag, or tap an empty dot) or in
+Settings → Wheels. Settings → Touch spot turns it back into one spot, or two.
 
 ## Zones
 

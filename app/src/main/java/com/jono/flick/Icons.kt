@@ -90,7 +90,8 @@ object Icons {
         ring.clear()
     }
 
-    private fun photo(ctx: Context, name: String): Bitmap? = photos.getOrPut(name) {
+    /** A saved picture of a person or link ([PickContactActivity]). */
+    fun photo(ctx: Context, name: String): Bitmap? = photos.getOrPut(name) {
         runCatching { BitmapFactory.decodeFile(PickContactActivity.photoFile(ctx, name).path) }.getOrNull()
     }
 

@@ -64,6 +64,20 @@ object Zones {
         }.getOrNull()
     }
 
+    /** The covers on offer besides the one playing, each once: recent books and albums. */
+    fun covers(s: Sent): List<String> {
+        val out = LinkedHashSet<String>()
+        fun walk(x: Slot?) {
+            when (x) {
+                is Slot.Act -> x.art?.let { out += it }
+                is Slot.Folder -> x.slots.forEach { walk(it) }
+                else -> {}
+            }
+        }
+        s.options.forEach { walk(it) }
+        return out.filter { it != s.state.art }
+    }
+
     private const val MAX_DEPTH = 4
 
     /** What [list] offers, then whatever the ring has besides (all there is, from an app that sends no list). */
@@ -154,14 +168,18 @@ object Zones {
     }
 }
 
-/** The touch spot in four corners: where the finger lands picks the ring. */
+/** The touch spot in five zones, four corners and the middle: where the finger lands picks the ring. */
 object Quad {
+    /** The middle circle's radius, as a part of the spot's size. */
+    const val CENTRE = 0.17f
+
     /** Top left, top right, bottom left, bottom right. */
     val ZONES = listOf(Zone.MEDIA, Zone.APPS, Zone.MOMMA, Zone.NOW)
 
-    /** The corner at ([x], [y]) in a spot [size] wide and tall. */
+    /** The zone at ([x], [y]) in a spot [size] wide and tall. */
     fun at(x: Float, y: Float, size: Float): Zone =
-        ZONES[(if (y >= size / 2) 2 else 0) + (if (x >= size / 2) 1 else 0)]
+        if (kotlin.math.hypot(x - size / 2, y - size / 2) <= size * CENTRE) Zone.FEEL
+        else ZONES[(if (y >= size / 2) 2 else 0) + (if (x >= size / 2) 1 else 0)]
 }
 
 /** Where the zones are on screen (pixels): equal cells, left to right, top to bottom. */
