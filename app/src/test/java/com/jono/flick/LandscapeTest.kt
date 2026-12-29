@@ -40,6 +40,31 @@ class LandscapeTest {
         assertEquals(listOf("Now isn't connected"), Say.now(null, 0))
     }
 
+    @Test fun theDayFitsWithoutItsShortestParts() {
+        fun st(name: String, at: Long, to: Long?, who: String? = null, face: Int? = null) =
+            Doing.Stretch(at, to, listOf(Doing.Thing(name, "")), listOfNotNull(who?.let { Doing.Thing(it, "") }), face)
+        val day = listOf(st("Eat", 0, 30), st("Work", 30, 100), st("Work", 100, 200, face = 2), st("Walk", 200, 210), st("Eat", 210, 260, "Ana"), st("Rest", 299, null))
+        fun names(n: Int) = Day.fit(day, n, 300).map { it.acts[0].name }
+        assertEquals(listOf("Eat", "Work", "Walk", "Eat", "Rest"), names(9))
+        val work = Day.fit(day, 9, 300)[1]
+        assertEquals(30L, work.at)
+        assertEquals(200L, work.to)
+        assertEquals(2, work.face)
+        assertEquals(listOf("Eat", "Work", "Eat", "Rest"), names(4))
+        assertEquals("the latest always stays", listOf("Work", "Rest"), names(2))
+        assertEquals(listOf("Rest"), names(1))
+        assertEquals(listOf<String>(), names(0))
+    }
+
+    @Test fun theDayFromNow() {
+        val r = Doing.parse("""{"v":1,"at":1,"on":null,"day":[{"at":5,"to":9,"acts":[{"name":"Eat","emoji":"🍽"}],"with":[{"name":"Ana","emoji":""}],
+            "mood":{"face":4,"emoji":"🙂"}},{"at":9,"to":null,"acts":[],"with":[]},{"at":10,"to":null,"acts":[{"name":"Rest","emoji":""}],"with":[],"mood":null}]}""")!!
+        assertEquals(listOf("🍽", "R"), r.day.map { it.acts[0].symbol })
+        assertEquals(listOf(9L, null), r.day.map { it.to })
+        assertEquals(listOf(4, null), r.day.map { it.face })
+        assertEquals("Ana", r.day[0].with[0].name)
+    }
+
     @Test fun shortTimes() {
         val m = 60_000L
         assertEquals(

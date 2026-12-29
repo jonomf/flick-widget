@@ -2,7 +2,6 @@ package com.jono.flick
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.os.SystemClock
 import java.util.concurrent.Executors
 
 /** Gathers what the touch spot's zones show ([Scene]). Reads files and other apps, so never on the main thread. */
@@ -24,13 +23,13 @@ object SceneLoader {
         fun photo(name: String): Bitmap? = People.match(name, pictures.keys)?.let { Icons.photo(ctx, pictures.getValue(it)) }
         return Scene(
             now = now,
-            photos = now?.on?.with.orEmpty().mapNotNull { p -> photo(p.name)?.let { People.key(p.name) to it } }.toMap(),
+            photos = (now?.on?.with.orEmpty() + now?.day.orEmpty().flatMap { it.with }).distinctBy { People.key(it.name) }.mapNotNull { p -> photo(p.name)?.let { People.key(p.name) to it } }.toMap(),
             media = media?.state,
             cover = media?.state?.art?.let { art(ctx, it, size / 3) },
             recent = media?.let { Zones.covers(it) }.orEmpty().take(2).mapNotNull { art(ctx, it, size / 5) },
             momma = ZoneLink.sent(ctx, Zone.MOMMA)?.state,
             mommaPhoto = MOMMA_NAMES.firstNotNullOfOrNull { photo(it) },
-            apps = ZoneApps.pick(RecentApps.nodes(ctx, launchable(ctx), 60), Store.menu(ctx), Store.zoneApps(ctx)).map { Icons.bitmap(ctx, it, (size * 0.23f).toInt().coerceAtLeast(1)) },
+            apps = Store.menu(ctx).slots.map { a -> a?.let { Icons.bitmap(ctx, it, (size * Landscape.APP).toInt().coerceAtLeast(1)) } },
         )
     }
 
@@ -50,23 +49,11 @@ object SceneLoader {
         return out
     }
 
-    // Covers and the list of apps change rarely; the spot reads them often.
+    // Covers change rarely; the spot reads them often.
     private val arts = object : LinkedHashMap<String, Bitmap>(16, 0.75f, true) {
         override fun removeEldestEntry(e: MutableMap.MutableEntry<String, Bitmap>) = size > 8
     }
 
     private fun art(ctx: Context, uri: String, px: Int): Bitmap? =
         arts["$px $uri"] ?: Icons.art(ctx, uri, px)?.also { arts["$px $uri"] = it }
-
-    private var apps: List<Slot.App> = emptyList()
-    private var appsAt = 0L
-
-    private fun launchable(ctx: Context): List<Slot.App> {
-        val t = SystemClock.elapsedRealtime()
-        if (apps.isEmpty() || t - appsAt > 10 * 60_000L) {
-            apps = Store.launchableApps(ctx)
-            appsAt = t
-        }
-        return apps
-    }
 }

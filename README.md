@@ -32,14 +32,16 @@ either to drag both; the space between them is a setting.
 ## Five zones
 
 The floating touch spot is one button in five zones, and the zone a flick or tap starts in picks the ring: Media top
-left, Apps top right, Momma bottom left, Now bottom right, Feeling in the middle. Each shows how it stands, as a small
+left, Feeling top right, Momma bottom left, Now bottom right, Apps in the middle. Each shows how it stands, as a small
 pile of pictures with a few words (`Landscape.kt`, gathered by `SceneLoader.kt`):
 
 - **Now**: the emoji of everything that's on, stacked; the people there as round pictures; how long, where, the next planned step.
+- **Feeling**: the last one, how long ago, and the words chosen with it (it fades after six hours). Around the middle, the day so
+  far, clockwise, the outer arc first: each stretch its activities, who was there and how it felt. Longer stretches are bigger; when
+  they don't all fit, the shortest go.
 - **Media**: the cover with play or pause on it, recent covers behind it, title and line.
-- **Momma**: her symbol, title and line. **Apps**: what you opened last, without widget apps, players,
-  the store and settings (`ZoneApps.kt`; Settings → Which recent apps), then the ring's up, right, down and left.
-- **Feeling**: the last one, how long ago, and the words chosen with it. It fades after six hours.
+- **Momma**: her symbol, title and line.
+- **Apps**: the Apps ring itself, up, right, down and left bigger.
 
 People's pictures come from the people on your wheels (same name), or Settings → People's pictures. Without one: their
 emoji or initials. Smaller sizes leave out words first. Now's centre opens Now's full panel. Media's Music, Audiobooks

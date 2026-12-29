@@ -23,6 +23,7 @@ import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
 import android.provider.Settings
+import android.text.format.DateFormat
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
@@ -253,7 +254,7 @@ class SpotService : Service(), FlickView.Listener {
                 Role.NOW -> "What are you doing?"
                 Role.APPS -> "Apps"
                 Role.ONE -> "Flick"
-                Role.QUAD -> "Flick: media top left, apps top right, Momma bottom left, Now bottom right, feeling in the middle"
+                Role.QUAD -> "Flick: media top left, feeling and your day top right, Momma bottom left, Now bottom right, apps in the middle"
             }
         }
 
@@ -297,7 +298,7 @@ class SpotService : Service(), FlickView.Listener {
                 resources.displayMetrics.density,
                 Landscape.Colors(context.getColor(R.color.btn_bg), context.getColor(R.color.btn_text), context.getColor(R.color.accent_text)),
                 clear,
-            ).also { land = it; landClear = clear }
+            ) { DateFormat.format(if (DateFormat.is24HourFormat(context)) "H:mm" else "h:mm", it).toString() }.also { land = it; landClear = clear }
             l.draw(c, width.toFloat(), scene, System.currentTimeMillis())
             if (moving) c.drawRoundRect(dp(1f), dp(1f), width - dp(1f), height - dp(1f), dp(18f), dp(18f), ring)
         }
@@ -496,6 +497,7 @@ class SpotService : Service(), FlickView.Listener {
 
     private fun closeLayer() {
         val l = layer ?: return
+        if (layerZone == Zone.APPS) spots[Role.QUAD]?.readScene() // perhaps rearranged just now
         layer = null
         layerParams = null
         drawing = null

@@ -62,7 +62,11 @@ object Doing {
         val mood: Mood? = null,
         /** Nothing on: since when. */
         val idle: Long? = null,
+        /** Today so far, oldest first. */
+        val day: List<Stretch> = emptyList(),
     )
+    /** Part of the day: what, who, and how it felt. [to]: null while it's going on. */
+    class Stretch(val at: Long, val to: Long?, val acts: List<Thing>, val with: List<Thing>, val face: Int? = null, val feel: String = "")
     /** [face]: 1 (frown) to 5 (smile). */
     class Mood(val face: Int, val name: String, val at: Long, val emoji: String = "", val tags: List<Thing> = emptyList())
 
@@ -105,10 +109,17 @@ object Doing {
             val mood = o.optJSONObject("mood")?.let { m ->
                 m.optInt("face").takeIf { it in 1..5 }?.let { Mood(it, m.optString("name"), m.optLong("at"), m.optString("emoji"), things(m, "tags")) }
             }
-            Ring(o.optLong("at"), on, up, o.optBoolean("lock", false), groups, spare, mood, o.optLong("idle").takeIf { it > 0 })
+            Ring(o.optLong("at"), on, up, o.optBoolean("lock", false), groups, spare, mood, o.optLong("idle").takeIf { it > 0 }, day(o.optJSONArray("day")))
         }.getOrNull()
     }
 
+    private fun day(a: JSONArray?): List<Stretch> = a?.objects().orEmpty().map { s ->
+        val m = s.optJSONObject("mood")
+        Stretch(
+            s.optLong("at"), s.optLong("to").takeIf { it > 0 }, things(s, "acts"), things(s, "with"),
+            m?.optInt("face")?.takeIf { it in 1..5 }, m?.optString("emoji").orEmpty(),
+        )
+    }.filter { it.acts.isNotEmpty() }
     private fun thing(o: JSONObject?): Thing? =
         o?.let { Thing(it.optString("name"), it.optString("emoji")) }?.takeIf { it.name.isNotBlank() || it.emoji.isNotBlank() }
     private fun things(o: JSONObject, k: String): List<Thing> = o.optJSONArray(k)?.objects().orEmpty().mapNotNull { thing(it) }

@@ -29,8 +29,8 @@ class Scene(
     val recent: List<Bitmap> = emptyList(),
     val momma: Zones.State? = null,
     val mommaPhoto: Bitmap? = null,
-    /** What you opened last (apps, people, links), newest first. */
-    val apps: List<Bitmap> = emptyList(),
+    /** The Apps ring, one per direction, clockwise from up. */
+    val apps: List<Bitmap?> = emptyList(),
 )
 
 /** What the zones say, worked out from the data. Pure, unit-tested. */
@@ -82,10 +82,10 @@ object Say {
 }
 
 /**
- * Draws the touch spot: four corners and the feeling in the middle, each corner a small pile of
- * pictures (stacked emoji, people, covers, apps) with a few words on its outer edge.
+ * Draws the touch spot: four corners and your apps in the middle, each corner a small pile of
+ * pictures (stacked emoji, people, covers, the day) with a few words on its outer edge.
  */
-class Landscape(private val density: Float, private val colors: Colors, private val clear: Boolean) {
+class Landscape(private val density: Float, private val colors: Colors, private val clear: Boolean, private val clock: (Long) -> String) {
     class Colors(val panel: Int, val ink: Int, val accent: Int)
 
     private fun dp(v: Float) = v * density
@@ -157,6 +157,7 @@ class Landscape(private val density: Float, private val colors: Colors, private 
                 Zone.NOW -> Say.now(s.now, at)
                 Zone.MOMMA -> Say.lines(s.momma, z)
                 Zone.MEDIA -> Say.lines(s.media, z)
+                // (The feeling has its words next to its face.)
                 else -> emptyList()
             }.take(rows)
             val used = say(c, q, text, size)
@@ -167,7 +168,7 @@ class Landscape(private val density: Float, private val colors: Colors, private 
                 Zone.NOW -> drawNow(c, q, from, tall, s)
                 Zone.MOMMA -> drawMomma(c, q, from, tall, s)
                 Zone.MEDIA -> drawMedia(c, q, from, tall, s)
-                else -> drawApps(c, q, from, tall, s)
+                else -> drawFeeling(c, q, half, hub, s, at)
             }
             val lit = when (z) {
                 Zone.NOW -> Say.waiting(s.now)
@@ -180,7 +181,7 @@ class Landscape(private val density: Float, private val colors: Colors, private 
                 c.drawCircle(q.x(q.half * 0.94f), q.y(dp(7f)), dp(3.5f), fill)
             }
         }
-        drawFeeling(c, half, hub, s.now, at)
+        drawApps(c, half, hub, s.apps)
     }
 
     /** The words, along the corner's outer edge. Returns how much height they took. */
@@ -246,9 +247,9 @@ class Landscape(private val density: Float, private val colors: Colors, private 
         val with = on?.with.orEmpty()
         // The main activity big, the others behind it, further in; people across the front of them.
         val face = tall * 0.40f
-        val big = if (with.isEmpty()) tall * 0.74f else tall * 0.74f
+        val big = if (with.isEmpty()) tall * 0.74f else tall * 0.68f
         val mid = from + tall * (if (with.isEmpty()) 0.46f else 0.62f)
-        val step = big * 0.56f
+        val step = big * 0.50f
         val rest = symbols.drop(1).take(2)
         val inner = big / 2 + dp(4f)
         for (k in rest.indices.reversed()) {
@@ -269,10 +270,10 @@ class Landscape(private val density: Float, private val colors: Colors, private 
     }
 
     /** A person: their picture in a circle with a white rim, or their emoji or initials on a colour. */
-    private fun avatar(c: Canvas, p: Doing.Thing, photo: Bitmap?, x: Float, y: Float, r: Float) {
+    private fun avatar(c: Canvas, p: Doing.Thing, photo: Bitmap?, x: Float, y: Float, r: Float, edge: Float = dp(1.5f)) {
         rim.color = Color.WHITE
         c.drawCircle(x, y, r, rim)
-        val inside = r - dp(1.5f)
+        val inside = r - edge
         if (photo != null) {
             round(c, photo, x, y, inside)
             return
@@ -327,7 +328,7 @@ class Landscape(private val density: Float, private val colors: Colors, private 
         cover(c, art, x, y, big)
         if (sign == null) return
         val r = big * 0.17f
-        val bx = q.x(pad + big * 0.84f)
+        val bx = q.x(pad + big * 0.18f) // clear of the middle circle
         val by = q.y(from + big * 0.84f)
         rim.color = colors.panel
         c.drawCircle(bx, by, r, rim)
@@ -370,86 +371,135 @@ class Landscape(private val density: Float, private val colors: Colors, private 
         symbol(c, sign, q.x(big + dp(6f)), q.y(from + big * 0.24f), big * 0.46f)
     }
 
-    // ---------------------------------------------------------------- Apps: what you opened last
+    // ---------------------------------------------------------------- Apps, in the middle
 
-    /** Where each app goes: distance in from the outer edges and size, as parts of the corner. */
-    private val spots = listOf(
-        floatArrayOf(0.24f, 0.25f, 0.44f), floatArrayOf(0.60f, 0.20f, 0.33f), floatArrayOf(0.21f, 0.63f, 0.33f),
-        floatArrayOf(0.55f, 0.52f, 0.32f), floatArrayOf(0.88f, 0.17f, 0.23f), floatArrayOf(0.18f, 0.89f, 0.23f),
-    )
-
-    private fun drawApps(c: Canvas, q: Corner, from: Float, tall: Float, s: Scene) {
-        val pad = if (clear) 0f else dp(3f)
-        if (s.apps.isEmpty()) {
-            // Flick's own symbol: eight directions around a centre.
-            val x = q.x(q.half * 0.5f)
-            val y = q.y(q.half * 0.45f)
-            glyphs.strokeWidth = dp(2.5f)
-            c.drawCircle(x, y, q.half * 0.07f, glyphs)
-            for (i in 0 until Slot.SLOTS) {
-                val a = Math.toRadians(i * 45.0)
-                val dx = sin(a).toFloat() * q.half
-                val dy = -cos(a).toFloat() * q.half
-                c.drawLine(x + dx * 0.17f, y + dy * 0.17f, x + dx * 0.26f, y + dy * 0.26f, glyphs)
+    /** The Apps ring as it is: up, right, down and left big, the ones between smaller. */
+    private fun drawApps(c: Canvas, half: Float, hub: Float, apps: List<Bitmap?>) {
+        for (i in 0 until Slot.SLOTS) {
+            val a = Math.toRadians(i * 45.0)
+            val main = i % 2 == 0
+            val far = hub * (if (main) 0.60f else 0.73f)
+            val x = half + far * sin(a).toFloat()
+            val y = half - far * cos(a).toFloat()
+            val b = apps.getOrNull(i)
+            if (b == null) {
+                glyphs.alpha = 130
+                c.drawCircle(x, y, hub * 0.035f, glyphs)
+                glyphs.alpha = 255
+                continue
             }
-            return
-        }
-        s.apps.take(spots.size).withIndex().reversed().forEach { (k, b) ->
-            val (x, y, z) = spots[k]
-            val side = z * q.half
-            val cx = q.x(pad + x * (q.half - pad))
-            val cy = q.y(pad + y * (q.half - pad))
-            picture.setShadowLayer(dp(2f), 0f, dp(1f), 0x66000000)
+            val side = 2 * half * APP * (if (main) 1f else 0.66f)
             val f = side / b.width
             c.save()
-            c.translate(cx - side / 2, cy - side / 2)
+            c.translate(x - side / 2, y - side / 2)
             c.scale(f, f)
             c.drawBitmap(b, 0f, 0f, picture)
             c.restore()
-            picture.clearShadowLayer()
         }
+        glyphs.alpha = 190
+        c.drawCircle(half, half, hub * 0.07f, glyphs)
+        glyphs.alpha = 255
     }
 
-    // ---------------------------------------------------------------- Feeling, in the middle
+    // ---------------------------------------------------------------- Feeling, and the day that led to it
 
-    private fun drawFeeling(c: Canvas, half: Float, hub: Float, ring: Doing.Ring?, at: Long) {
-        val m = ring?.mood
-        val text = hub > dp(34f)
-        val y = if (text) half - hub * 0.22f else half
-        val r = hub * (if (text) 0.50f else 0.62f)
+    private fun drawFeeling(c: Canvas, q: Corner, half: Float, hub: Float, s: Scene, at: Long) {
+        val size = half * 2
+        val room = size >= dp(170f)
+        val pad = if (clear) dp(1f) else dp(8f)
+        val m = s.now?.mood
+        val r = size * (if (room) 0.075f else 0.13f)
         // An old feeling fades: it says less about now.
-        val fresh = m != null && at - m.at < STALE_MS
-        val a = if (m == null || fresh) 255 else 150
-        if (m != null && m.emoji.isNotBlank()) {
-            glyphs.alpha = a
-            symbol(c, m.emoji, half, y, r * 1.9f)
-            glyphs.alpha = 255
-        } else {
-            face(c, half, y, r, m?.face, a)
+        val alpha = if (m == null || at - m.at < STALE_MS) 255 else 150
+        feeling(c, q.x(pad + r), q.y(pad + r), r, m?.emoji.orEmpty(), m?.face, alpha)
+        val tags = m?.tags.orEmpty().filter { it.emoji.isNotBlank() }.take(if (room) 4 else 2)
+        val edge = r * 2 + pad + dp(4f)
+        if (!room) {
+            tags.forEachIndexed { k, t -> symbol(c, t.emoji, q.x(edge + r * (0.4f + 0.8f * k)), q.y(pad + r * 0.6f), r * 0.8f) }
+            return
         }
-        if (text) {
-            words.textAlign = Paint.Align.CENTER
-            words.isFakeBoldText = true
-            words.alpha = 255
-            val name = m?.name?.ifBlank { null } ?: if (m == null) "How is it?" else ""
-            words.textSize = hub * 0.25f
-            c.drawText(fit(name, chord(hub, hub * 0.48f)), half, half + hub * 0.55f, words)
-            if (m != null) {
-                words.isFakeBoldText = false
-                words.textSize = hub * 0.21f
-                c.drawText(Say.ago(at - m.at), half, half + hub * 0.80f, words)
+        // Its words' emoji along the top, its name under the face: the day needs the rest.
+        tags.take(3).forEachIndexed { k, t -> symbol(c, t.emoji, q.x(edge + r * (0.35f + 0.72f * k)), q.y(pad + r * 0.5f), r * 0.82f) }
+        val wide = size * 0.18f
+        words.textAlign = Paint.Align.RIGHT
+        words.isFakeBoldText = true
+        words.alpha = 255
+        words.textSize = r * 0.62f
+        val name = m?.name?.ifBlank { null } ?: "How is it?"
+        val w = words.measureText(name)
+        if (w > wide) words.textSize *= maxOf(0.75f, wide / w)
+        c.drawText(fit(name, wide), q.x(pad), q.y(pad + r * 2.62f), words)
+        if (m != null) {
+            words.isFakeBoldText = false
+            words.alpha = 225
+            words.textSize = r * 0.55f
+            c.drawText(Say.ago(at - m.at), q.x(pad), q.y(pad + r * 3.25f), words)
+        }
+        drawDay(c, half, hub, s, at)
+    }
+
+    private fun feeling(c: Canvas, x: Float, y: Float, r: Float, emoji: String, n: Int?, alpha: Int) {
+        if (emoji.isBlank()) return face(c, x, y, r * 0.9f, n, alpha)
+        glyphs.alpha = alpha
+        symbol(c, emoji, x, y, r * 1.8f)
+        glyphs.alpha = 255
+    }
+
+    private class Arc(val r: Float, val from: Float, val fits: Int)
+
+    /**
+     * The day around the middle circle, clockwise like a clock: the outer arc first, then the inner one.
+     * Each stretch is its activities in a pile, who was there, how it felt.
+     */
+    private fun drawDay(c: Canvas, half: Float, hub: Float, s: Scene, at: Long) {
+        val day = s.now?.day.orEmpty()
+        if (day.isEmpty()) return
+        val size = half * 2
+        val tall = size * 0.096f
+        val step = size * 0.080f
+        val label = size * 0.078f // the time an arc starts at
+        val arcs = listOf(1, 0).map { k ->
+            val r = hub + tall * 0.68f + tall * 1.22f * k
+            val from = (label + step / 2) / r
+            Arc(r, from, ((HALF_PI - tall * 0.42f / r - from) / (step / r)).toInt() + 1)
+        }
+        val sets = Day.fit(day, arcs.sumOf { it.fits }, at)
+        var k = 0
+        for (arc in arcs) {
+            if (k >= sets.size) break
+            val here = sets.subList(k, min(sets.size, k + arc.fits))
+            k += here.size
+            words.textAlign = Paint.Align.LEFT
+            words.isFakeBoldText = false
+            words.alpha = 215
+            words.textSize = size * 0.034f
+            c.drawText(clock(here[0].at), half + dp(4f), half - arc.r + words.textSize * 0.36f, words)
+            val turn = step / arc.r
+            if (here.size > 1) {
+                c.drawArc(
+                    half - arc.r, half - arc.r, half + arc.r, half + arc.r,
+                    Math.toDegrees(arc.from.toDouble()).toFloat() - 90f, Math.toDegrees((turn * (here.size - 1)).toDouble()).toFloat(), false, line,
+                )
+            }
+            here.forEachIndexed { i, d ->
+                val a = arc.from + turn * i
+                drawStretch(c, d, half + arc.r * sin(a), half - arc.r * cos(a), tall, s, at)
             }
         }
-        // The words chosen with it, along the top of the circle.
-        val tags = m?.tags.orEmpty().filter { it.emoji.isNotBlank() }.take(5)
-        tags.forEachIndexed { k, t ->
-            val turn = Math.toRadians((k - (tags.size - 1) / 2.0) * 34)
-            symbol(c, t.emoji, half + hub * sin(turn).toFloat(), half - hub * cos(turn).toFloat(), hub * 0.38f)
-        }
     }
 
-    /** How wide the circle of radius [r] is [dy] from its middle, less a little. */
-    private fun chord(r: Float, dy: Float) = 2 * sqrt((r * r - dy * dy).coerceAtLeast(0f)) - dp(6f)
+    private fun drawStretch(c: Canvas, d: Doing.Stretch, x: Float, y: Float, tall: Float, s: Scene, at: Long) {
+        // Longer ones a little bigger.
+        val long = Day.length(d, at)
+        val e = tall * (if (long < 20 * 60_000L) 0.62f else if (long < 90 * 60_000L) 0.72f else 0.84f)
+        d.acts.getOrNull(1)?.let { symbol(c, it.symbol, x + e * 0.30f, y - tall * 0.16f, e * 0.72f) }
+        symbol(c, d.acts[0].symbol, x - (if (d.acts.size > 1) e * 0.10f else 0f), y - tall * 0.04f, e)
+        val r = tall * 0.21f
+        d.with.take(3).withIndex().reversed().forEach { (k, p) ->
+            avatar(c, p, s.photos[People.key(p.name)], x - tall * 0.22f + r * 1.25f * k, y + tall * 0.30f, r, dp(0.75f))
+        }
+        if (d.face != null || d.feel.isNotBlank()) feeling(c, x + tall * 0.30f, y - tall * 0.32f, tall * 0.19f, d.feel, d.face, 255)
+    }
 
     /** Feeling [n], 1 to 5, from a frown to a smile; not known: just the eyes. */
     private fun face(c: Canvas, x: Float, y: Float, r: Float, n: Int?, alpha: Int) {
@@ -466,8 +516,34 @@ class Landscape(private val density: Float, private val colors: Colors, private 
         c.drawPath(path, p)
     }
 
-    private companion object {
-        const val STALE_MS = 6 * 3600_000L
+    companion object {
+        private const val STALE_MS = 6 * 3600_000L
+        private const val HALF_PI = (Math.PI / 2).toFloat()
+        /** How big an app in the middle is, as a part of the spot's size. */
+        const val APP = 0.12f
+    }
+}
+
+/** The day's stretches, made to fit. Pure, unit-tested. */
+object Day {
+    fun length(d: Doing.Stretch, at: Long) = (d.to ?: at) - d.at
+
+    /** At most [n], in order: the same thing with the same people in a row is one; then the shortest go (never the latest). */
+    fun fit(day: List<Doing.Stretch>, n: Int, at: Long): List<Doing.Stretch> {
+        if (n <= 0) return emptyList()
+        val out = ArrayList<Doing.Stretch>()
+        fun key(d: Doing.Stretch) = d.acts.map { it.name } to d.with.map { it.name }
+        for (d in day) {
+            val last = out.lastOrNull()
+            if (last != null && key(last) == key(d)) {
+                val felt = if (d.face != null) d else last
+                out[out.size - 1] = Doing.Stretch(last.at, d.to, d.acts, d.with, felt.face, felt.feel)
+            } else {
+                out += d
+            }
+        }
+        while (out.size > n) out.removeAt((0 until out.size - 1).minByOrNull { length(out[it], at) }!!)
+        return out
     }
 }
 

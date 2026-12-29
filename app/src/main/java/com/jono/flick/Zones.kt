@@ -171,14 +171,14 @@ object Zones {
 /** The touch spot in five zones, four corners and the middle: where the finger lands picks the ring. */
 object Quad {
     /** The middle circle's radius, as a part of the spot's size. */
-    const val CENTRE = 0.17f
+    const val CENTRE = 0.22f
 
     /** Top left, top right, bottom left, bottom right. */
-    val ZONES = listOf(Zone.MEDIA, Zone.APPS, Zone.MOMMA, Zone.NOW)
+    val ZONES = listOf(Zone.MEDIA, Zone.FEEL, Zone.MOMMA, Zone.NOW)
 
     /** The zone at ([x], [y]) in a spot [size] wide and tall. */
     fun at(x: Float, y: Float, size: Float): Zone =
-        if (kotlin.math.hypot(x - size / 2, y - size / 2) <= size * CENTRE) Zone.FEEL
+        if (kotlin.math.hypot(x - size / 2, y - size / 2) <= size * CENTRE) Zone.APPS
         else ZONES[(if (y >= size / 2) 2 else 0) + (if (x >= size / 2) 1 else 0)]
 }
 

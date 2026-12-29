@@ -243,15 +243,6 @@ object Store {
         if (!prefs(ctx).contains("land_size")) resizeQuad(ctx, prefs(ctx).getInt("quad_size", 120), QUAD_SIZE)
     }
 
-    /** Apps you said to show, or not, in the spot's Apps zone ([ZoneApps]). */
-    fun zoneApps(ctx: Context): Map<String, Boolean> = runCatching {
-        val o = JSONObject(prefs(ctx).getString("zone_apps", "{}")!!)
-        o.keys().asSequence().associateWith { o.getBoolean(it) }
-    }.getOrDefault(emptyMap())
-
-    fun setZoneApps(ctx: Context, v: Map<String, Boolean>) =
-        prefs(ctx).edit().putString("zone_apps", JSONObject(v).toString()).apply()
-
     // ---------------------------------------------------------------- people's pictures
 
     /** Pictures you chose for people Now names: name → file ([PickContactActivity.photoFile]). */
