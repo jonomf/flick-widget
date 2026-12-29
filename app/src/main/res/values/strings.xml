@@ -4,6 +4,8 @@
     <string name="widget_desc">Tap, then flick: a radial menu that opens from the widget.</string>
     <string name="zones_label">Flick zones</string>
     <string name="zones_desc">Now, feeling, Momma, media and apps at a glance. Swipe on one for its ring.</string>
+    <string name="touch_label">Flick first touch</string>
+    <string name="touch_desc">Now, feeling, Momma, media and apps in one widget. Put a finger on one and swipe: no tap first. Needs Android 16.</string>
     <string name="swipe_label">Flick swipe test</string>
     <string name="swipe_desc">An experiment: swipe on it without tapping first, and see if Flick gets it.</string>
     <string name="a11y_desc">Optional. Lets Flick show its touch spot only on your home screen, hiding it the moment another app opens. Flick only learns which app is in front (its name), never what\'s on the screen.</string>

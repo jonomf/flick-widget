@@ -69,6 +69,7 @@ class ZonesWidget : AppWidgetProvider() {
         fun renderAll(ctx: Context) {
             val app = ctx.applicationContext
             worker.execute { runCatching { render(app) } }
+            TouchWidget.renderAll(app)
         }
 
         private fun render(ctx: Context) {

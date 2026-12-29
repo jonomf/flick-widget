@@ -24,7 +24,7 @@ class SwipeWidget : AppWidgetProvider() {
     override fun onReceive(ctx: Context, intent: Intent) {
         val taken = intent.action == ACTION_TAKEN
         if (!taken && intent.action != ACTION_PICKED) return super.onReceive(ctx, intent)
-        val name = intent.extras?.get(METADATA)?.toString()?.takeIf { it in SwipeDoc.NAMES } ?: "?"
+        val name = intent.extras?.get(TouchWidget.METADATA)?.toString()?.takeIf { it in SwipeDoc.NAMES } ?: "?"
         val p = prefs(ctx)
         val key = if (taken) "taken" else if (name == "tap") "taps" else "swipes"
         p.edit().putInt(key, p.getInt(key, 0) + 1)
@@ -45,7 +45,7 @@ class SwipeWidget : AppWidgetProvider() {
             val w = (opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 250).coerceAtLeast(100) * d).toInt()
             val h = (opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 250).coerceAtLeast(100) * d).toInt()
             val counts = "${p.getInt("swipes", 0)} swipes · ${p.getInt("taps", 0)} taps · ${p.getInt("taken", 0)} taken"
-            fromDocument(
+            TouchWidget.fromDocument(
                 SwipeDoc.build(
                     w, h, d, listOf(p.getString("last", null) ?: "Nothing yet", counts) + about,
                     ctx.getColor(R.color.btn_bg), ctx.getColor(R.color.btn_text), ctx.getColor(android.R.color.system_accent1_300),
@@ -61,14 +61,6 @@ class SwipeWidget : AppWidgetProvider() {
             }
         }
         mgr.updateAppWidget(id, views)
-    }
-
-    /** RemoteViews(DrawInstructions), public since Android 15; by name, as Flick still compiles against 14. */
-    private fun fromDocument(doc: ByteArray): RemoteViews {
-        val kind = Class.forName("android.widget.RemoteViews\$DrawInstructions")
-        val builder = Class.forName("android.widget.RemoteViews\$DrawInstructions\$Builder")
-        val made = builder.getMethod("build").invoke(builder.getConstructor(List::class.java).newInstance(listOf(doc)))
-        return RemoteViews::class.java.getConstructor(kind).newInstance(made)
     }
 
     /** Mutable: the home screen adds which way it went. */
@@ -97,7 +89,5 @@ class SwipeWidget : AppWidgetProvider() {
     private companion object {
         const val ACTION_PICKED = "com.jono.flick.SWIPE_PICKED"
         const val ACTION_TAKEN = "com.jono.flick.SWIPE_TAKEN"
-        /** What Android calls the text a widget document sends along. */
-        const val METADATA = "remotecompose_metadata"
     }
 }

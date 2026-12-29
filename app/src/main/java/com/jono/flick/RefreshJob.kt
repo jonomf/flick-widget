@@ -30,10 +30,10 @@ class RefreshJob : JobService() {
             )
         }
 
-        /** The last Flick widget of one kind was removed: stop, unless the other kind is still there. */
+        /** The last Flick widget of one kind was removed: stop, unless another kind is still there. */
         fun cancelIfUnused(ctx: Context) {
             val mgr = android.appwidget.AppWidgetManager.getInstance(ctx)
-            val any = listOf(FlickWidget::class.java, ZonesWidget::class.java)
+            val any = listOf(FlickWidget::class.java, ZonesWidget::class.java, TouchWidget::class.java)
                 .any { mgr.getAppWidgetIds(ComponentName(ctx, it)).isNotEmpty() }
             if (!any) cancel(ctx)
         }

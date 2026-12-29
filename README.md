@@ -64,8 +64,13 @@ has. Settings → Zones turns on swiping without a tap first and sets the order.
 Widgets can't track drags (the launcher owns the touch), so the widget opens a see-through
 full-screen activity centred on the widget (`FlickActivity`), which does the gesture work.
 
-**Flick swipe test** (`SwipeWidget.kt`, `SwipeDoc.kt`) is an experiment for getting past that on Android 16 and later: a widget
-the home screen plays itself (Remote Compose), so a swipe counts from the first touch. It only shows what it got.
+**Flick first touch** (`TouchWidget.kt`, `TouchDoc.kt`; Android 16 and later) gets past that: the home screen plays it as a
+Remote Compose document, so it follows the finger itself. Touch one of the five zones and its ring comes up inside the
+widget; lift on an item to do it, on a folder to open it in the full-screen ring. A tap opens the zone's full ring.
+Two things are Android's: holding still picks the widget up, and on Android 16 and the first Android 17 a sideways swipe
+turns the page.
+
+**Flick swipe test** (`SwipeWidget.kt`, `SwipeDoc.kt`) is the experiment behind it: it only shows what it got.
 
 - `Recognizer.kt`: pure-Kotlin gesture logic, unit-tested in `app/src/test`.
 - `FlickView.kt`: drawing and touch. `WidgetRenderer.kt`: every widget size, 1×1 to 4×4.

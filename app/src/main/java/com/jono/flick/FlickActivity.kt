@@ -121,7 +121,7 @@ class FlickActivity : Activity(), FlickView.Listener {
                     v.openRing(emptyList(), Recognizer.Pt(v.width / 2f, v.height * 0.6f))
                     v.reveal()
                 }
-                path.isEmpty() && assignApp == null -> v.arm(at)
+                path.isEmpty() && assignApp == null && !i.getBooleanExtra(EXTRA_RING, false) -> v.arm(at)
                 else -> v.openRing(if (ring != null) emptyList() else path, at)
             }
         }
@@ -490,6 +490,12 @@ class FlickActivity : Activity(), FlickView.Listener {
 
         /** One zone's ring. */
         fun zoneIntent(ctx: Context, z: Zone): Intent = intent(ctx).putExtra(Zones.EXTRA_ZONE, z.id)
+
+        /** [z]'s ring already showing (no flick from the start), at [path] in it. */
+        fun ringIntent(ctx: Context, z: Zone, path: List<Int> = emptyList()): Intent =
+            intent(ctx, path).putExtra(Zones.EXTRA_ZONE, z.id).putExtra(EXTRA_RING, true)
+
+        private const val EXTRA_RING = "ring"
         private const val EXTRA_EMPTY = "empty"
         private const val EXTRA_LOCK = "lock"
         private const val EXTRA_FEEL = "feel"

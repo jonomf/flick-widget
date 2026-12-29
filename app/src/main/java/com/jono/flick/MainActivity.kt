@@ -450,6 +450,13 @@ class MainActivity : Activity() {
             text = "Add the zones widget"
             setOnClickListener { pinWidget(ZonesWidget::class.java) }
         })
+        if (android.os.Build.VERSION.SDK_INT >= 36) {
+            col.addView(body("Or the same five zones as the touch spot, in a widget where the first touch is already the swipe:"))
+            col.addView(Button(this).apply {
+                text = "Add the first-touch widget"
+                setOnClickListener { pinWidget(TouchWidget::class.java) }
+            })
+        }
         zoneSwitch = Switch(this).apply {
             text = "Swipe on the zones without tapping first"
             setPadding(0, dp(6), 0, dp(6))
