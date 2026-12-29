@@ -44,6 +44,9 @@
         <!-- The apps behind the zones. -->
         <package android:name="com.jono.mommawidget" />
         <package android:name="com.jono.audiobookwidget" />
+        <!-- The apps behind the habit bar. -->
+        <package android:name="com.jono.duowidget" />
+        <package android:name="com.jono.boreenwidget" />
         <intent>
             <action android:name="com.jono.nowwidget.action.NOTE" />
         </intent>
@@ -219,6 +222,15 @@
             android:permission="com.jono.flick.permission.ZONE">
             <intent-filter>
                 <action android:name="com.jono.flick.action.ZONE" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Today's habits from other apps (Habits.kt): it checks who sent them itself. -->
+        <receiver
+            android:name=".HabitReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.jono.flick.action.HABITS" />
             </intent-filter>
         </receiver>
 

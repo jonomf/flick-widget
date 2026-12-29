@@ -50,6 +50,23 @@ object TouchDoc {
 
     class Colors(val panel: Int, val ink: Int, val accent: Int)
 
+    /** A strip on top of the zones, all the widget's width. [height]: the room it takes, in pixels, with the gap under it. */
+    class Bar(val height: Int, val png: Png)
+
+    /**
+     * A button: tapping it (a finger that comes down in it and lifts without swiping) sends [id] instead of the
+     * zone's tap. Its edges are parts, 0 to 1, of the strip ([bar]) or of the zones' square. On the square a finger
+     * still brings up the zone's ring, so a swipe that starts on a button works as anywhere; the strip has no ring.
+     */
+    class Tap(val id: String, val bar: Boolean, val l: Float, val t: Float, val r: Float, val b: Float)
+
+    /** No more than this many. */
+    const val MOST_TAPS = 16
+    private const val TAPPED_KEY = "tap"
+    /** The [Tap] that sent [key]. */
+    fun parseTap(key: String?): String? =
+        key?.split(':')?.takeIf { it.size == 3 && it[0] == TAPPED_KEY && it[1].isNotEmpty() && it[2] == "$TAP" }?.get(1)
+
     /** What the document sends, like "apps:6.0:2", and back. */
     class Picked(val zone: Zone, val path: List<Int>, val pick: Int)
     fun key(zone: Zone, path: List<Int>, pick: Int) = prefix(zone, path) + pick
@@ -103,9 +120,17 @@ object TouchDoc {
     private val YES = id(); private val NO = id()
     /** Strokes begun, the last one the picture has caught up with, and whether that's behind. */
     private val BEGUN = id(); private val SEEN = id(); private val NEXT = id(); private val FRESH = id()
+    /** Where the finger came down, as parts of the strip and of the zones' square. */
+    private val BAR_X = id(); private val BAR_Y = id(); private val BOX_X = id(); private val BOX_Y = id()
+    /** Which button that is (0: none), whether it's being tapped, whether the ring shows. */
+    private val HIT = id(); private val TAPPED = id(); private val SHOWN = id()
+    private val ROW = id(); private val BAR_TOP = id()
+    /** The strip's lower edge and middle; the lit button's middle. */
+    private val PY = id(); private val PR = id(); private val PX = id()
     private val SLOT = id() // and on: nine for each of the eight
     private const val PICTURE = 300
     private const val TILES = 301
+    private const val STRIP = 302
     private const val PREFIXES = 310
     private const val DIGITS = 311
     private const val NAMES = 312
@@ -114,6 +139,7 @@ object TouchDoc {
     /** Lists of numbers have their own range of ids. */
     private const val INTO_LIST = 0x200001
     private const val TILE_LIST = 0x200002
+    private const val TAP_LIST = 0x200003
 
     private const val ADD = 0x310001
     private const val SUB = 0x310002
@@ -145,7 +171,9 @@ object TouchDoc {
         intArrayOf(v(x), v(VX), v(MUL), v(y), v(VY), v(MUL), v(ADD), v(l), v(VL), v(MUL), v(DIV))
 
     /** [d]: pixels per dp. [nodes]: the [ZONES]' rings first. */
-    fun build(w: Int, h: Int, d: Float, picture: Png, tiles: Tiles, nodes: List<Node>, colors: Colors): ByteArray {
+    fun build(w: Int, h: Int, d: Float, picture: Png, tiles: Tiles, nodes: List<Node>, colors: Colors, bar: Bar? = null, taps: List<Tap> = emptyList()): ByteArray {
+        require(taps.size <= MOST_TAPS && taps.none { ':' in it.id || it.id.isEmpty() } && (bar != null || taps.none { it.bar }))
+        val strip = (bar?.height ?: 0).toFloat()
         require(nodes.size in ZONES.size..TouchTree.MOST && ZONES.indices.all { nodes[it].zone == ZONES[it] && nodes[it].path.isEmpty() })
         require(nodes.all { it.names.size == TAP + 1 && it.tiles.size == Slot.SLOTS && it.into.size == Slot.SLOTS })
         val bytes = ByteArrayOutputStream()
@@ -161,16 +189,18 @@ object TouchDoc {
             (TEXT + texts.size).also { op(102, it, b.size); o.write(b) }
         }
         fun texts(id: Int, all: List<String>) { val ids = all.map { text(it) }; op(146, id, ids.size, *ids.toIntArray()) }
-        fun numbers(id: Int, all: List<Int>) = op(147, id, all.size, *all.map { n(it.toFloat()) }.toIntArray())
+        fun numbers(id: Int, all: List<Number>) = op(147, id, all.size, *all.map { n(it.toFloat()) }.toIntArray())
 
         op(0, 1, 0, 0, w, h, 0, 0)
-        texts(PREFIXES, nodes.map { prefix(it.zone, it.path) })
+        texts(PREFIXES, nodes.map { prefix(it.zone, it.path) } + taps.map { "$TAPPED_KEY:${it.id}:" })
         texts(DIGITS, (0..TAP).map { "$it" } + "-") // the last: no finger down
         texts(NAMES, nodes.flatMap { it.names })
         numbers(INTO_LIST, nodes.flatMap { it.into })
         numbers(TILE_LIST, nodes.flatMap { it.tiles })
         png(PICTURE, picture)
+        numbers(TAP_LIST, listOf(0f) + taps.map { if (it.bar) (it.l + it.r) / 2 else 0f })
         png(TILES, tiles.png)
+        bar?.let { png(STRIP, it.png) }
         for (x in listOf(START_X, START_Y, FROM_X, FROM_Y, TAIL_X, TAIL_Y, LINE_X, LINE_Y, NODE, ACTIVE, BEGUN, SEEN)) op(80, x, n(0f))
 
         op(200, -2) // root
@@ -194,16 +224,17 @@ object TouchDoc {
         // Nothing uses its value: it makes the player redraw while the finger moves, and keep the touch.
         op(157, FOLLOW, n(0f), n(-1e5f), n(1e5f), n(0f), 0, 1, v(TOUCH_X), 1 shl 16, 0)
 
-        // The picture: a square in the middle.
-        expr(SIDE, v(W), v(H), v(MIN))
+        // The picture: a square in the middle, the strip right above it.
+        expr(SIDE, v(W), v(H), n(strip), v(SUB), v(MIN))
         expr(LEFT, v(W), v(SIDE), v(SUB), n(2f), v(DIV))
-        expr(TOP, v(H), v(SIDE), v(SUB), n(2f), v(DIV))
+        expr(TOP, v(H), v(SIDE), v(SUB), n(strip), v(ADD), n(2f), v(DIV))
+        expr(BAR_TOP, v(TOP), n(strip), v(SUB))
         expr(RIGHT, v(LEFT), v(SIDE), v(ADD))
         expr(BOTTOM, v(TOP), v(SIDE), v(ADD))
 
         // Which zone the finger came down on, as Quad.at has it.
         expr(OUT_X, v(START_X), v(W), n(2f), v(DIV), v(SUB))
-        expr(OUT_Y, v(START_Y), v(H), n(2f), v(DIV), v(SUB))
+        expr(OUT_Y, v(START_Y), v(TOP), v(SUB), v(SIDE), n(2f), v(DIV), v(SUB))
         expr(
             CORNER,
             n(1f), n(0f), n(0f), v(OUT_X), v(SUB), v(IFELSE),
@@ -211,6 +242,20 @@ object TouchDoc {
             v(ADD),
         )
         expr(ZONE, n(4f), v(CORNER), *length(OUT_X, OUT_Y), v(SIDE), n(Quad.CENTRE), v(MUL), v(SUB), v(IFELSE))
+        // Which button, if any.
+        expr(BAR_X, v(START_X), v(W), v(DIV))
+        expr(BAR_Y, v(START_Y), v(BAR_TOP), v(SUB), n(maxOf(1f, strip)), v(DIV))
+        expr(BOX_X, v(START_X), v(LEFT), v(SUB), v(SIDE), v(DIV))
+        expr(BOX_Y, v(START_Y), v(TOP), v(SUB), v(SIDE), v(DIV))
+        expr(HIT, n(0f))
+        taps.forEachIndexed { k, t ->
+            val (x, y) = if (t.bar) BAR_X to BAR_Y else BOX_X to BOX_Y
+            expr(
+                HIT, v(HIT), n(k + 1f),
+                v(x), n(t.l), v(SUB), n(t.r), v(x), v(SUB), v(MIN), v(y), n(t.t), v(SUB), v(MIN), n(t.b), v(y), v(SUB), v(MIN),
+                v(IFELSE),
+            )
+        }
         // A new stroke: everything starts where the finger came down.
         expr(FRESH, v(BEGUN), v(SEEN), v(SUB))
         expr(SEEN, v(BEGUN))
@@ -261,8 +306,16 @@ object TouchDoc {
         expr(DX, v(AT_X), v(FROM_X), v(SUB))
         expr(DY, v(AT_Y), v(FROM_Y), v(SUB))
         expr(PICK, n(TAP.toFloat()), *slot(DX, DY), *length(DX, DY), n(POINT * d), v(SUB), v(IFELSE))
-        expr(DIGIT, n(TAP + 1f), v(PICK), v(ACTIVE), v(IFELSE))
-        op(151, PREFIX, PREFIXES, v(NODE))
+        // Still where it came down, and never went into a folder: that's the button, if there is one.
+        expr(
+            TAPPED, n(0f), v(HIT),
+            v(PICK), n(TAP - 0.5f), v(SUB), n(0.5f), v(NODE), v(ZONE), v(SUB), v(NODE), v(ZONE), v(SUB), v(MUL), v(SUB), v(MIN), v(IFELSE),
+        )
+        // The strip has no ring, and nothing for a swipe.
+        if (bar == null) expr(SHOWN, v(ACTIVE)) else expr(SHOWN, v(ACTIVE), n(0f), v(TOP), v(START_Y), v(SUB), v(IFELSE))
+        expr(DIGIT, n(TAP + 1f), v(PICK), v(SHOWN), v(TAPPED), v(ACTIVE), v(MUL), v(MAX), v(IFELSE))
+        expr(ROW, v(NODE), v(TAPPED), n(nodes.size - 1f), v(ADD), v(TAPPED), v(IFELSE))
+        op(151, PREFIX, PREFIXES, v(ROW))
         op(151, SUFFIX, DIGITS, v(DIGIT))
         op(136, KEY, PREFIX, SUFFIX)
         expr(INLINE, v(NODE), n(9f), v(MUL), v(PICK), v(ADD))
@@ -270,16 +323,28 @@ object TouchDoc {
 
         // The ring, round the last corner but always whole; far away while there's no finger.
         expr(R, v(SIDE), n(RING / 2), v(MUL))
-        expr(CX, n(AWAY), v(FROM_X), v(R), v(MAX), v(W), v(R), v(SUB), v(MIN), v(ACTIVE), v(IFELSE))
+        expr(CX, n(AWAY), v(FROM_X), v(R), v(MAX), v(W), v(R), v(SUB), v(MIN), v(SHOWN), v(IFELSE))
         expr(CY, v(FROM_Y), v(R), v(MAX), v(H), v(R), v(SUB), v(MIN))
         val turn = intArrayOf(v(PICK), n((PI / 4).toFloat()), v(MUL))
         expr(HX, v(CX), v(R), n(REACH * 2), v(MUL), *turn, v(SIN), v(MUL), v(ADD))
         expr(HY, v(CY), v(R), n(REACH * 2), v(MUL), *turn, v(COS), v(MUL), v(SUB))
         expr(HR, n(0f), v(R), n(LIT), v(MUL), n(TAP - 0.5f), v(PICK), v(SUB), v(IFELSE))
 
+        if (bar != null) {
+            expr(PY, v(BAR_TOP), n(bar.png.h.toFloat()), v(ADD))
+            expr(PX, n(AWAY), v(TAP_LIST), v(HIT), v(ITEM), v(W), v(MUL), v(TAPPED), v(ACTIVE), v(MUL), v(TOP), v(START_Y), v(SUB), v(MIN), v(IFELSE))
+            expr(PR, v(BAR_TOP), n(bar.png.h / 2f), v(ADD))
+        }
         val words = WORDS_DP * d
         paint(colors.ink, words)
         op(149, PICTURE, n(0f), n(0f), n(picture.w.toFloat()), n(picture.h.toFloat()), v(LEFT), v(TOP), v(RIGHT), v(BOTTOM), 6, n(1f), 0)
+        if (bar != null) {
+            val tall = bar.png.h.toFloat()
+            op(149, STRIP, n(0f), n(0f), n(bar.png.w.toFloat()), n(tall), n(0f), v(BAR_TOP), v(W), v(PY), 6, n(1f), 0)
+            // A finger on one of its buttons lights it.
+            paint(colors.accent, words)
+            op(46, v(PX), v(PR), n(tall * 0.46f))
+        }
         paint(colors.panel, words)
         op(46, v(CX), v(CY), v(R))
         paint(colors.accent, words)

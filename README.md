@@ -72,6 +72,9 @@ to open a folder doesn't work there.
 Two things are Android's: holding still picks the widget up, and on Android 16 and the first Android 17 a sideways swipe
 turns the page.
 
+Above its zones is a **habit bar** (`Habits.kt`, docs/ZONES.md): Duolingo, each language and Boreen, grey until done today;
+a tap opens the app. The status comes from the Duo Flags and Boreen widget apps. A widget taller than wide gives the bar its spare height.
+
 **Flick swipe test** (`SwipeWidget.kt`, `SwipeDoc.kt`) is the experiment behind it: it only shows what it got.
 
 - `Recognizer.kt`: pure-Kotlin gesture logic, unit-tested in `app/src/test`.

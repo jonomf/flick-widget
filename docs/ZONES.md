@@ -41,6 +41,21 @@ On Android 14+ send with `setShareIdentityEnabled(true)`: each app can only set 
 `com.jono.flick/.ZoneWheel` (action `com.jono.flick.action.ZONE_WHEEL`, extra `zone`, same permission) opens a zone's
 ring: for an app's own widget shown as its ring. Use a mutable PendingIntent, so the launcher adds where it is.
 
+## Habits: the bar above the zones
+
+The first-touch widget has a bar with one part per daily habit: grey until it's done today, then in colour with a
+tick. An app hands its habits over in one explicit broadcast, `com.jono.flick.action.HABITS`, extra `json`:
+
+    {"v": 1, "items": [
+      {"key": "es", "label": "Spanish", "glyph": "🇪🇸", "app": "<package whose icon to show>" | absent,
+       "done": true, "until": <ms: when today's is over>, "known": true,
+       "text": "+35", "todo": "Spanish"} ]}      // under the picture: once done, and before
+
+`known: false` (couldn't find out today) shows as "?". Past `until` a done habit counts as not done.
+Send with `setShareIdentityEnabled(true)` (Android 14+): Flick takes it only from the packages and certificates in
+`Habits.PROVIDERS`. Flick sends `<package>.action.HABIT_REQUEST` (broadcast) every 15 minutes or so, and opens
+`<package>.action.HABIT_OPEN` (activity, extra `key`) for a tap. Both apps need each other in `<queries>`.
+
 ## Flick → app
 
 - `<package>.action.ZONE_REQUEST`, explicit broadcast: please send a fresh one.
