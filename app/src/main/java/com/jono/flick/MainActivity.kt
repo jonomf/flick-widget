@@ -45,6 +45,7 @@ class MainActivity : Activity() {
     private lateinit var quadSwitch: Switch
     private lateinit var quadClearSwitch: Switch
     private lateinit var peopleButton: Button
+    private lateinit var zoneAppsButton: Button
     private lateinit var spotStatus: TextView
     private lateinit var spotSizeButton: Button
     private lateinit var spotHomeSwitch: Switch
@@ -214,6 +215,11 @@ class MainActivity : Activity() {
             setOnClickListener { choosePerson() }
         }
         col.addView(peopleButton)
+        zoneAppsButton = Button(this).apply {
+            text = "Which recent apps the Apps zone shows…"
+            setOnClickListener { chooseZoneApps() }
+        }
+        col.addView(zoneAppsButton)
         pairSwitch = Switch(this).apply {
             text = "Two spots, one above the other: Now's wheel on top, apps below"
             setPadding(0, dp(6), 0, dp(6))
@@ -770,6 +776,28 @@ class MainActivity : Activity() {
         showSpotState()
     }
 
+    /** Recently used apps, ticked when the Apps zone may show them. */
+    private fun chooseZoneApps() {
+        val chosen = Store.zoneApps(this).toMutableMap()
+        val all = Store.launchableApps(this)
+        val apps = (RecentApps.get(this, all, 40) + all.filter { it.pkg in chosen }).distinctBy { it.pkg }
+        if (apps.isEmpty()) {
+            Toast.makeText(this, "No recent apps yet", Toast.LENGTH_SHORT).show()
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Recent apps the Apps zone may show")
+            .setMultiChoiceItems(
+                apps.map { it.label }.toTypedArray(), BooleanArray(apps.size) { ZoneApps.shows(apps[it].pkg, chosen) },
+            ) { _, i, on -> chosen[apps[i].pkg] = on }
+            .setPositiveButton("Save") { _, _ ->
+                Store.setZoneApps(this, chosen)
+                SpotService.instance?.ringChanged()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
     /** The people Now has named: tap one to choose the picture the touch spot shows for them. */
     private fun choosePerson() {
         val set = Store.people(this)
@@ -814,6 +842,7 @@ class MainActivity : Activity() {
         val quad = Store.spotQuad(this)
         quadClearSwitch.visibility = if (quad) View.VISIBLE else View.GONE
         peopleButton.visibility = quadClearSwitch.visibility
+        zoneAppsButton.visibility = quadClearSwitch.visibility
         quadClearSwitch.setOnCheckedChangeListener(null)
         quadClearSwitch.isChecked = Store.quadClear(this)
         quadClearSwitch.setOnCheckedChangeListener { _, v ->

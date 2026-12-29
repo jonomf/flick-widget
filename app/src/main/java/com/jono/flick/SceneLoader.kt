@@ -30,7 +30,7 @@ object SceneLoader {
             recent = media?.let { Zones.covers(it) }.orEmpty().take(2).mapNotNull { art(ctx, it, size / 5) },
             momma = ZoneLink.sent(ctx, Zone.MOMMA)?.state,
             mommaPhoto = MOMMA_NAMES.firstNotNullOfOrNull { photo(it) },
-            apps = RecentApps.nodes(ctx, launchable(ctx), 6).map { Icons.bitmap(ctx, it, (size * 0.23f).toInt().coerceAtLeast(1)) },
+            apps = ZoneApps.pick(RecentApps.nodes(ctx, launchable(ctx), 60), Store.menu(ctx), Store.zoneApps(ctx)).map { Icons.bitmap(ctx, it, (size * 0.23f).toInt().coerceAtLeast(1)) },
         )
     }
 

@@ -37,7 +37,8 @@ pile of pictures with a few words (`Landscape.kt`, gathered by `SceneLoader.kt`)
 
 - **Now**: the emoji of everything that's on, stacked; the people there as round pictures; how long, where, the next planned step.
 - **Media**: the cover with play or pause on it, recent covers behind it, title and line.
-- **Momma**: her symbol, title and line. **Apps**: what you opened last.
+- **Momma**: her symbol, title and line. **Apps**: what you opened last, without widget apps, players,
+  the store and settings (`ZoneApps.kt`; Settings → Which recent apps), then the ring's up, right, down and left.
 - **Feeling**: the last one, how long ago, and the words chosen with it. It fades after six hours.
 
 People's pictures come from the people on your wheels (same name), or Settings → People's pictures. Without one: their
