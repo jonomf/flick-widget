@@ -76,7 +76,7 @@ object Doing {
         /** This Now knows events (it sends them, even when there are none). */
         val takesEvents: Boolean = false,
     )
-    /** Something that happened at [at] while what was on went on ("messaged Ted"). [act]: null when it's only words. */
+    /** Something that happened at [at] while what was on went on ("messaged Sam"). [act]: null when it's only words. */
     class Event(val at: Long, val act: Thing?, val with: List<Thing>, val note: String?)
     /** Part of the day: what, who, and how it felt. [to]: null while it's going on. */
     class Stretch(
