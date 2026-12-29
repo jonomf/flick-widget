@@ -64,6 +64,9 @@ has. Settings → Zones turns on swiping without a tap first and sets the order.
 Widgets can't track drags (the launcher owns the touch), so the widget opens a see-through
 full-screen activity centred on the widget (`FlickActivity`), which does the gesture work.
 
+**Flick swipe test** (`SwipeWidget.kt`, `SwipeDoc.kt`) is an experiment for getting past that on Android 16 and later: a widget
+the home screen plays itself (Remote Compose), so a swipe counts from the first touch. It only shows what it got.
+
 - `Recognizer.kt`: pure-Kotlin gesture logic, unit-tested in `app/src/test`.
 - `FlickView.kt`: drawing and touch. `WidgetRenderer.kt`: every widget size, 1×1 to 4×4.
 - `tools/gen_layouts.py` generates the layouts; `tools/check_layouts.py` checks them (CI runs it).
