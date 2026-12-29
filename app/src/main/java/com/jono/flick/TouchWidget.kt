@@ -54,6 +54,7 @@ class TouchWidget : AppWidgetProvider() {
             val ids = mgr.getAppWidgetIds(ComponentName(app, TouchWidget::class.java))
             if (ids.isEmpty()) return
             RefreshJob.ensure(app)
+            DayLink.prepare(app) // the day opens from the feeling zone
             if (Build.VERSION.SDK_INT < 36) {
                 ids.forEach { mgr.updateAppWidget(it, fallback(app)) }
                 return
