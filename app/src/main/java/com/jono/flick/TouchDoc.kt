@@ -3,17 +3,24 @@ package com.jono.flick
 import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
 import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 
 /**
  * The first-touch widget as a Remote Compose document (see [SwipeDoc] for the format): the five zones as
- * one picture; a finger on one brings up that zone's ring under it, and lifting it sends "zone:direction".
- * Pure Kotlin.
+ * one picture; a finger on one brings up that zone's ring under it. A sharp turn goes into the folder
+ * pointed at, as many times as there are folders, like the touch spot ([Recognizer]); lifting sends the
+ * folder and the direction. Pure Kotlin.
+ *
+ * It has no loops or memory of the stroke, only numbers it can carry from one frame to the next. So
+ * instead of looking back along the trail, a point is dragged behind the finger on a short leash: the
+ * way from it to the finger is where the finger is heading now.
  */
 object TouchDoc {
-    /** The zones as the document counts them: the four corners, then the middle. */
+    /** The zones as the document counts them (its first nodes): the four corners, then the middle. */
     val ZONES = Quad.ZONES + Zone.APPS
 
-    /** Not a swipe: a tap, or back where it started. Else 0..7, a [Slot] direction. */
+    /** Not a swipe: a tap, or not far enough since the last turn. Else 0..7, a [Slot] direction. */
     const val TAP = 8
 
     /** The host action: a finger lifted. */
@@ -22,8 +29,12 @@ object TouchDoc {
     /** The ring's width, as a part of the widget's shorter side. */
     const val RING = 0.70f
 
-    /** How far out a ring's items sit, as a part of its width. */
+    /** As parts of the ring's width: how far out its items sit, and one item's picture with its name. */
     const val REACH = 0.345f
+    const val TILE_W = 0.25f
+    const val TILE_H = 0.245f
+    /** How far down its picture the item's middle is. */
+    const val TILE_MID = 0.106f
 
     /** The words in the ring's middle. */
     const val WORDS_DP = 16f
@@ -31,60 +42,78 @@ object TouchDoc {
     /** A picture, already PNG. */
     class Png(val w: Int, val h: Int, val bytes: ByteArray)
 
-    /** One zone's ring: its items' picture (see-through), and what the middle says for each direction, then for none. */
-    class Ring(val items: Png, val names: List<String>)
+    /** Every item's picture, in rows of [cols], each [w] by [h]. The first is an empty spot's. */
+    class Tiles(val png: Png, val cols: Int, val w: Int, val h: Int)
+
+    /** One ring: its items' tiles, what the middle says for each direction (then for none), where turns lead. */
+    class Node(val zone: Zone, val path: List<Int>, val tiles: List<Int>, val names: List<String>, val into: List<Int>)
 
     class Colors(val panel: Int, val ink: Int, val accent: Int)
 
-    /** What the document sends for [pick] in [zone], and back. */
-    fun key(zone: Zone, pick: Int) = "${zone.id}:$pick"
-    fun parse(key: String?): Pair<Zone, Int>? {
-        val zone = Zone.of(key?.substringBefore(':')) ?: return null
-        val pick = key!!.substringAfter(':', "").toIntOrNull() ?: return null
-        return if (zone in ZONES && pick in 0..TAP) zone to pick else null
+    /** What the document sends, like "apps:6.0:2", and back. */
+    class Picked(val zone: Zone, val path: List<Int>, val pick: Int)
+    fun key(zone: Zone, path: List<Int>, pick: Int) = prefix(zone, path) + pick
+    private fun prefix(zone: Zone, path: List<Int>) = "${zone.id}:${path.joinToString(".")}:"
+    fun parse(key: String?): Picked? {
+        val p = key?.split(':')?.takeIf { it.size == 3 } ?: return null
+        val zone = Zone.of(p[0])?.takeIf { it in ZONES } ?: return null
+        val path = if (p[1].isEmpty()) emptyList() else p[1].split('.').map { s -> s.toIntOrNull()?.takeIf { it in 0 until Slot.SLOTS } ?: return null }
+        return Picked(zone, path, p[2].toIntOrNull()?.takeIf { it in 0..TAP } ?: return null)
     }
 
+    // How a stroke is read (dp). Tried against Recognizer's own reading of thousands of made-up strokes.
+    /** From the last corner, to point at something. */
+    private const val POINT = 24f
+    /** A segment this long can end in a turn. */
+    private const val SEGMENT = 30f
+    /** Past the corner before it counts as one, so a hook at the end of a flick isn't. */
+    private const val AFTER = 20f
+    private const val LEASH = 12f
+    private val STRAIGHT = cos(Math.toRadians(25.0)).toFloat()
+    private val TURNED = cos(Math.toRadians(55.0)).toFloat()
+
+    // Variables.
     private const val TOUCH_X = 13
     private const val TOUCH_Y = 14
-    private const val START_X = 100
-    private const val START_Y = 101
-    private const val AT_X = 102
-    private const val AT_Y = 103
-    private const val W = 104
-    private const val H = 105
-    private const val SIDE = 106
-    private const val LEFT = 107
-    private const val TOP = 108
-    private const val OUT_X = 109
-    private const val OUT_Y = 133
-    private const val ZONE = 110
-    private const val DX = 111
-    private const val DY = 112
-    private const val PICK = 113
-    private const val KEY = 114
-    private const val NAME = 115
-    private const val R = 116
-    private const val CX = 117
-    private const val CY = 118
-    private const val HX = 119
-    private const val HY = 120
-    private const val HR = 121
-    private const val FOLLOW = 122
-    private const val RIGHT = 123
-    private const val BOTTOM = 124
-    private const val CORNER = 125
-    private const val ACTIVE = 126
-    private const val YES = 127
-    private const val NO = 128
-    private const val RING_T = 130
-    private const val RING_B = 131
-    private const val WHICH = 132
-    private const val KEYS = 140
-    private const val NAMES = 141
-    private const val RING_X = 150
-    private const val KEY_TEXT = 200
-    private const val NAME_TEXT = 300
-    private const val PICTURE = 400
+    private var last = 99
+    private fun id() = ++last
+    private val START_X = id(); private val START_Y = id()
+    private val AT_X = id(); private val AT_Y = id()
+    private val W = id(); private val H = id()
+    private val SIDE = id()
+    private val LEFT = id(); private val TOP = id(); private val RIGHT = id(); private val BOTTOM = id()
+    private val OUT_X = id(); private val OUT_Y = id(); private val CORNER = id(); private val ZONE = id()
+    /** Carried over frames: the last corner, the end of the leash, the newest point still in line, the ring we're in. */
+    private val FROM_X = id(); private val FROM_Y = id()
+    private val TAIL_X = id(); private val TAIL_Y = id()
+    private val LINE_X = id(); private val LINE_Y = id()
+    private val NODE = id()
+    private val ACTIVE = id()
+    private val PULL = id(); private val KEEP = id()
+    private val VX = id(); private val VY = id(); private val VL = id()
+    private val DX = id(); private val DY = id(); private val DL = id()
+    private val INLINE = id()
+    private val SX = id(); private val SY = id(); private val SL = id()
+    private val BEFORE = id(); private val INTO = id(); private val PAST = id(); private val TURN = id()
+    private val PICK = id(); private val DIGIT = id()
+    private val PREFIX = id(); private val SUFFIX = id(); private val KEY = id(); private val NAME = id()
+    private val R = id(); private val CX = id(); private val CY = id()
+    private val HX = id(); private val HY = id(); private val HR = id()
+    private val FOLLOW = id()
+    private val YES = id(); private val NO = id()
+    /** Strokes begun, the last one the picture has caught up with, and whether that's behind. */
+    private val BEGUN = id(); private val SEEN = id(); private val NEXT = id(); private val FRESH = id()
+    private val SLOT = id() // and on: nine for each of the eight
+    private const val PICTURE = 300
+    private const val TILES = 301
+    private const val PREFIXES = 310
+    private const val DIGITS = 311
+    private const val NAMES = 312
+    private const val TEXT = 320 // and on
+
+    /** Lists of numbers have their own range of ids. */
+    private const val INTO_LIST = 0x200001
+    private const val TILE_LIST = 0x200002
 
     private const val ADD = 0x310001
     private const val SUB = 0x310002
@@ -94,51 +123,62 @@ object TouchDoc {
     private const val MIN = 0x310006
     private const val MAX = 0x310007
     private const val SQRT = 0x310009
-    private const val ABS = 0x31000A
+    private const val FLOOR = 0x31000E
     private const val ROUND = 0x310011
     private const val SIN = 0x310012
     private const val COS = 0x310013
     private const val ATAN2 = 0x310018
     private const val IFELSE = 0x31001A // a b c: b if c > 0, else a
+    private const val ITEM = 0x310020 // list index
 
     private fun v(id: Int) = id or -0x800000
     private fun n(x: Float) = x.toRawBits()
 
-    /** [d]: pixels per dp. [rings]: one per [ZONES]. */
-    fun build(w: Int, h: Int, d: Float, picture: Png, rings: List<Ring>, colors: Colors): ByteArray {
-        require(rings.size == ZONES.size && rings.all { it.names.size == TAP + 1 })
+    // Bits of expressions.
+    private fun length(x: Int, y: Int) = intArrayOf(v(x), v(x), v(MUL), v(y), v(y), v(MUL), v(ADD), v(SQRT))
+    /** Which slot ([x], [y]) points at: 0 = up, clockwise. */
+    private fun slot(x: Int, y: Int) = intArrayOf(
+        v(x), n(0f), v(y), v(SUB), v(ATAN2), n((PI / 4).toFloat()), v(DIV), v(ROUND), n(8f), v(ADD), n(8f), v(MOD),
+    )
+    /** The cosine of the angle between ([x], [y]) and where the finger is heading. */
+    private fun along(x: Int, y: Int, l: Int) =
+        intArrayOf(v(x), v(VX), v(MUL), v(y), v(VY), v(MUL), v(ADD), v(l), v(VL), v(MUL), v(DIV))
+
+    /** [d]: pixels per dp. [nodes]: the [ZONES]' rings first. */
+    fun build(w: Int, h: Int, d: Float, picture: Png, tiles: Tiles, nodes: List<Node>, colors: Colors): ByteArray {
+        require(nodes.size in ZONES.size..TouchTree.MOST && ZONES.indices.all { nodes[it].zone == ZONES[it] && nodes[it].path.isEmpty() })
+        require(nodes.all { it.names.size == TAP + 1 && it.tiles.size == Slot.SLOTS && it.into.size == Slot.SLOTS })
         val bytes = ByteArrayOutputStream()
         val o = DataOutputStream(bytes)
         fun op(code: Int, vararg ints: Int) { o.writeByte(code); ints.forEach(o::writeInt) }
-        fun text(id: Int, s: String) { val b = s.toByteArray(); op(102, id, b.size); o.write(b) }
         fun expr(id: Int, vararg f: Int) = op(81, id, f.size, *f)
         fun end() = op(214)
         fun paint(color: Int, size: Float) = op(40, 4, 4, color, 1, n(size))
         fun png(id: Int, p: Png) { op(101, id, p.w, p.h, p.bytes.size); o.write(p.bytes) }
-        fun image(id: Int, p: Png, l: Int, t: Int, r: Int, b: Int) =
-            op(149, id, n(0f), n(0f), n(p.w.toFloat()), n(p.h.toFloat()), l, t, r, b, 6, n(1f), 0)
+        val texts = HashMap<String, Int>()
+        fun text(s: String) = texts.getOrPut(s) {
+            val b = s.toByteArray()
+            (TEXT + texts.size).also { op(102, it, b.size); o.write(b) }
+        }
+        fun texts(id: Int, all: List<String>) { val ids = all.map { text(it) }; op(146, id, ids.size, *ids.toIntArray()) }
+        fun numbers(id: Int, all: List<Int>) = op(147, id, all.size, *all.map { n(it.toFloat()) }.toIntArray())
 
         op(0, 1, 0, 0, w, h, 0, 0)
-        ZONES.forEachIndexed { z, zone ->
-            for (p in 0..TAP) {
-                text(KEY_TEXT + z * 9 + p, key(zone, p))
-                text(NAME_TEXT + z * 9 + p, rings[z].names[p])
-            }
-        }
-        val all = ZONES.size * 9
-        op(146, KEYS, all, *IntArray(all) { KEY_TEXT + it })
-        op(146, NAMES, all, *IntArray(all) { NAME_TEXT + it })
+        texts(PREFIXES, nodes.map { prefix(it.zone, it.path) })
+        texts(DIGITS, (0..TAP).map { "$it" } + "-") // the last: no finger down
+        texts(NAMES, nodes.flatMap { it.names })
+        numbers(INTO_LIST, nodes.flatMap { it.into })
+        numbers(TILE_LIST, nodes.flatMap { it.tiles })
         png(PICTURE, picture)
-        rings.forEachIndexed { z, r -> png(PICTURE + 1 + z, r.items) }
-        op(80, START_X, n(0f))
-        op(80, START_Y, n(0f))
-        op(80, ACTIVE, n(0f))
+        png(TILES, tiles.png)
+        for (x in listOf(START_X, START_Y, FROM_X, FROM_Y, TAIL_X, TAIL_Y, LINE_X, LINE_Y, NODE, ACTIVE, BEGUN, SEEN)) op(80, x, n(0f))
 
         op(200, -2) // root
         op(205, -3, -1) // canvas, filling it
         op(16, 1, n(1f))
         op(67, 1, n(1f))
-        op(219); op(227, START_X, AT_X); op(227, START_Y, AT_Y); op(227, ACTIVE, YES); end() // finger down
+        // 227 sets a variable from an expression, and only from one; expressions can't set that variable after.
+        op(219); op(227, START_X, AT_X); op(227, START_Y, AT_Y); op(227, BEGUN, NEXT); op(227, ACTIVE, YES); end() // finger down
         op(220); op(216, PICKED, KEY); op(227, ACTIVE, NO); end() // finger up
         op(225); op(227, ACTIVE, NO); end() // the home screen took it: nothing picked
         op(201, -4)
@@ -146,9 +186,9 @@ object TouchDoc {
 
         op(150, 0, -3, W)
         op(150, 1, -3, H)
-        // (227 above sets from expressions only, so these are ones too.)
         expr(YES, n(1f))
         expr(NO, n(0f))
+        expr(NEXT, v(SEEN), n(1f), v(ADD))
         expr(AT_X, v(TOUCH_X))
         expr(AT_Y, v(TOUCH_Y))
         // Nothing uses its value: it makes the player redraw while the finger moves, and keep the touch.
@@ -170,61 +210,104 @@ object TouchDoc {
             n(2f), n(0f), n(0f), v(OUT_Y), v(SUB), v(IFELSE),
             v(ADD),
         )
-        expr(
-            ZONE,
-            n(4f), v(CORNER),
-            v(OUT_X), v(OUT_X), v(MUL), v(OUT_Y), v(OUT_Y), v(MUL), v(ADD), v(SQRT), v(SIDE), n(Quad.CENTRE), v(MUL), v(SUB),
-            v(IFELSE),
-        )
+        expr(ZONE, n(4f), v(CORNER), *length(OUT_X, OUT_Y), v(SIDE), n(Quad.CENTRE), v(MUL), v(SUB), v(IFELSE))
+        // A new stroke: everything starts where the finger came down.
+        expr(FRESH, v(BEGUN), v(SEEN), v(SUB))
+        expr(SEEN, v(BEGUN))
+        for ((x, y) in listOf(FROM_X to FROM_Y, TAIL_X to TAIL_Y, LINE_X to LINE_Y)) {
+            expr(x, v(x), v(START_X), v(FRESH), v(IFELSE))
+            expr(y, v(y), v(START_Y), v(FRESH), v(IFELSE))
+        }
+        expr(BEFORE, v(NODE), v(ZONE), v(FRESH), v(IFELSE))
 
-        // Which way it went since: 0 = up, clockwise.
-        expr(DX, v(AT_X), v(START_X), v(SUB))
-        expr(DY, v(AT_Y), v(START_Y), v(SUB))
-        expr(
-            PICK,
-            n(TAP.toFloat()),
-            v(DX), n(0f), v(DY), v(SUB), v(ATAN2), n((PI / 4).toFloat()), v(DIV), v(ROUND), n(8f), v(ADD), n(8f), v(MOD),
-            v(DX), v(DX), v(MUL), v(DY), v(DY), v(MUL), v(ADD), v(SQRT), n(SLOP_DP * d), v(SUB),
-            v(IFELSE),
-        )
-        expr(WHICH, v(ZONE), n(9f), v(MUL), v(PICK), v(ADD))
-        op(151, KEY, KEYS, v(WHICH))
-        op(151, NAME, NAMES, v(WHICH))
+        // The leash: its end follows only when it's taut.
+        expr(DX, v(AT_X), v(TAIL_X), v(SUB))
+        expr(DY, v(AT_Y), v(TAIL_Y), v(SUB))
+        expr(PULL, *length(DX, DY))
+        expr(KEEP, n(1f), n(LEASH * d), v(PULL), n(LEASH * d), v(MAX), v(DIV), v(SUB))
+        expr(TAIL_X, v(TAIL_X), v(DX), v(KEEP), v(MUL), v(ADD))
+        expr(TAIL_Y, v(TAIL_Y), v(DY), v(KEEP), v(MUL), v(ADD))
+        expr(PULL, v(PULL), n(LEASH * 0.98f * d), v(SUB)) // from here on: more than 0 when taut
+        expr(VX, v(AT_X), v(TAIL_X), v(SUB))
+        expr(VY, v(AT_Y), v(TAIL_Y), v(SUB))
+        expr(VL, *length(VX, VY), n(0.01f), v(MAX))
 
-        // The ring, round where the finger came down but always whole; far away while there's no finger.
-        val radius = RING / 2
-        expr(R, v(SIDE), n(radius), v(MUL))
-        expr(CX, n(AWAY), v(START_X), v(R), v(MAX), v(W), v(R), v(SUB), v(MIN), v(ACTIVE), v(IFELSE))
-        expr(CY, v(START_Y), v(R), v(MAX), v(H), v(R), v(SUB), v(MIN))
+        // Still heading away from the last corner: this is the newest point of that line.
+        expr(DX, v(AT_X), v(FROM_X), v(SUB))
+        expr(DY, v(AT_Y), v(FROM_Y), v(SUB))
+        expr(DL, *length(DX, DY), n(0.01f), v(MAX))
+        expr(INLINE, *along(DX, DY, DL), n(STRAIGHT), v(SUB), v(PULL), v(MIN))
+        expr(LINE_X, v(LINE_X), v(AT_X), v(INLINE), v(IFELSE))
+        expr(LINE_Y, v(LINE_Y), v(AT_Y), v(INLINE), v(IFELSE))
+
+        // Heading well away from that line, which pointed at a folder: into it, from the corner.
+        expr(SX, v(LINE_X), v(FROM_X), v(SUB))
+        expr(SY, v(LINE_Y), v(FROM_Y), v(SUB))
+        expr(SL, *length(SX, SY), n(0.01f), v(MAX))
+        expr(INTO, v(INTO_LIST), v(BEFORE), n(8f), v(MUL), *slot(SX, SY), v(ADD), v(ITEM))
+        expr(DX, v(AT_X), v(LINE_X), v(SUB))
+        expr(DY, v(AT_Y), v(LINE_Y), v(SUB))
+        expr(PAST, *length(DX, DY), n(AFTER * d), v(SUB))
+        expr(
+            TURN,
+            n(TURNED), *along(SX, SY, SL), v(SUB), v(PULL), v(MIN), v(PAST), v(MIN),
+            v(SL), n(SEGMENT * d), v(SUB), v(MIN), v(INTO), n(0.5f), v(SUB), v(MIN),
+        )
+        expr(NODE, v(BEFORE), v(INTO), v(TURN), v(IFELSE))
+        expr(FROM_X, v(FROM_X), v(LINE_X), v(TURN), v(IFELSE))
+        expr(FROM_Y, v(FROM_Y), v(LINE_Y), v(TURN), v(IFELSE))
+
+        // What the finger points at now.
+        expr(DX, v(AT_X), v(FROM_X), v(SUB))
+        expr(DY, v(AT_Y), v(FROM_Y), v(SUB))
+        expr(PICK, n(TAP.toFloat()), *slot(DX, DY), *length(DX, DY), n(POINT * d), v(SUB), v(IFELSE))
+        expr(DIGIT, n(TAP + 1f), v(PICK), v(ACTIVE), v(IFELSE))
+        op(151, PREFIX, PREFIXES, v(NODE))
+        op(151, SUFFIX, DIGITS, v(DIGIT))
+        op(136, KEY, PREFIX, SUFFIX)
+        expr(INLINE, v(NODE), n(9f), v(MUL), v(PICK), v(ADD))
+        op(151, NAME, NAMES, v(INLINE))
+
+        // The ring, round the last corner but always whole; far away while there's no finger.
+        expr(R, v(SIDE), n(RING / 2), v(MUL))
+        expr(CX, n(AWAY), v(FROM_X), v(R), v(MAX), v(W), v(R), v(SUB), v(MIN), v(ACTIVE), v(IFELSE))
+        expr(CY, v(FROM_Y), v(R), v(MAX), v(H), v(R), v(SUB), v(MIN))
         val turn = intArrayOf(v(PICK), n((PI / 4).toFloat()), v(MUL))
         expr(HX, v(CX), v(R), n(REACH * 2), v(MUL), *turn, v(SIN), v(MUL), v(ADD))
         expr(HY, v(CY), v(R), n(REACH * 2), v(MUL), *turn, v(COS), v(MUL), v(SUB))
         expr(HR, n(0f), v(R), n(LIT), v(MUL), n(TAP - 0.5f), v(PICK), v(SUB), v(IFELSE))
-        expr(RING_T, v(CY), v(R), v(SUB))
-        expr(RING_B, v(CY), v(R), v(ADD))
 
         val words = WORDS_DP * d
         paint(colors.ink, words)
-        image(PICTURE, picture, v(LEFT), v(TOP), v(RIGHT), v(BOTTOM))
+        op(149, PICTURE, n(0f), n(0f), n(picture.w.toFloat()), n(picture.h.toFloat()), v(LEFT), v(TOP), v(RIGHT), v(BOTTOM), 6, n(1f), 0)
         paint(colors.panel, words)
         op(46, v(CX), v(CY), v(R))
         paint(colors.accent, words)
         op(46, v(HX), v(HY), v(HR))
         paint(colors.ink, words)
-        rings.forEachIndexed { z, r ->
-            // Only the zone's own; the others stay far away.
-            val l = RING_X + 2 * z
-            expr(l, n(AWAY), v(CX), v(R), v(SUB), n(0.5f), v(ZONE), n(z.toFloat()), v(SUB), v(ABS), v(SUB), v(IFELSE))
-            expr(l + 1, v(l), v(R), n(2f), v(MUL), v(ADD))
-            image(PICTURE + 1 + z, r.items, v(l), v(RING_T), v(l + 1), v(RING_B))
+        val tw = tiles.w.toFloat()
+        val th = tiles.h.toFloat()
+        for (i in 0 until Slot.SLOTS) {
+            val (t, l, u) = List(3) { SLOT + 9 * i + it }
+            val (r, b, x) = List(3) { SLOT + 9 * i + 3 + it }
+            val (y, x2, y2) = List(3) { SLOT + 9 * i + 6 + it }
+            val a = i * PI / 4
+            expr(t, v(TILE_LIST), v(NODE), n(8f), v(MUL), n(i.toFloat()), v(ADD), v(ITEM))
+            expr(l, v(t), n(tiles.cols.toFloat()), v(MOD), n(tw), v(MUL))
+            expr(u, v(t), n(tiles.cols.toFloat()), v(DIV), v(FLOOR), n(th), v(MUL))
+            expr(r, v(l), n(tw), v(ADD))
+            expr(b, v(u), n(th), v(ADD))
+            expr(x, v(CX), v(R), n((2 * REACH * sin(a)).toFloat() - TILE_W), v(MUL), v(ADD))
+            expr(y, v(CY), v(R), n((-2 * REACH * cos(a)).toFloat() - 2 * TILE_MID), v(MUL), v(ADD))
+            expr(x2, v(x), v(R), n(2 * TILE_W), v(MUL), v(ADD))
+            expr(y2, v(y), v(R), n(2 * TILE_H), v(MUL), v(ADD))
+            op(149, TILES, v(l), v(u), v(r), v(b), v(x), v(y), v(x2), v(y2), 6, n(1f), 0)
         }
         op(133, NAME, v(CX), v(CY), n(0f), n(0f), 0)
         repeat(4) { end() } // canvas content, content, canvas, root
         return bytes.toByteArray()
     }
 
-    /** Shorter than this isn't a swipe. */
-    private const val SLOP_DP = 16f
     /** The disc behind the item pointed at, as a part of the ring's radius. */
     private const val LIT = 0.27f
     private const val AWAY = -20000f

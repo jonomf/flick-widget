@@ -66,7 +66,9 @@ full-screen activity centred on the widget (`FlickActivity`), which does the ges
 
 **Flick first touch** (`TouchWidget.kt`, `TouchDoc.kt`; Android 16 and later) gets past that: the home screen plays it as a
 Remote Compose document, so it follows the finger itself. Touch one of the five zones and its ring comes up inside the
-widget; lift on an item to do it, on a folder to open it in the full-screen ring. A tap opens the zone's full ring.
+widget; lift on an item to do it. A flick into a folder carries on the same way through it, and a sharp turn goes into the folder
+pointed at, as on the touch spot (`TouchTree.kt` numbers the folders for it). A tap opens the zone's full ring. Holding still
+to open a folder doesn't work there.
 Two things are Android's: holding still picks the widget up, and on Android 16 and the first Android 17 a sideways swipe
 turns the page.
 

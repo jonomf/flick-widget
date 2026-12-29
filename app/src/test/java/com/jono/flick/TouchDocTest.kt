@@ -2,22 +2,57 @@ package com.jono.flick
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TouchDocTest {
+    private val claude = Slot.App("c", "Claude")
+    private val ai = Slot.Folder("AI").apply { slots[0] = claude }
+    private val ring = Slot.Folder("Apps").apply {
+        slots[0] = ai
+        slots[2] = Slot.Folder("Recents", live = Slot.Live(Zone.MEDIA, "k")).apply { slots[1] = Slot.App("x", "X") }
+        slots[4] = Slot.App("m", "Maps")
+    }
+
     @Test fun keysComeBackAsSent() {
-        for (z in TouchDoc.ZONES) for (p in 0..TouchDoc.TAP) assertEquals(z to p, TouchDoc.parse(TouchDoc.key(z, p)))
+        for (z in TouchDoc.ZONES) for (path in listOf(emptyList(), listOf(3), listOf(0, 7, 2))) for (p in 0..TouchDoc.TAP) {
+            val got = TouchDoc.parse(TouchDoc.key(z, path, p))!!
+            assertEquals(listOf(z, path, p), listOf(got.zone, got.path, got.pick))
+        }
     }
 
     @Test fun anythingElseIsNothing() {
-        listOf(null, "", "now", "now:", "now:9", "now:-1", "all:1", "nope:2", "now:x").forEach { assertNull(it, TouchDoc.parse(it)) }
+        listOf(null, "", "now", "now:1", "now::", "now::9", "now::-", "now:8:1", "now:1.:1", "all::1", "nope::2").forEach { assertNull(it, TouchDoc.parse(it)) }
     }
 
-    @Test fun buildsWithARingPerZone() {
+    @Test fun straightOnGoesThroughFolders() {
+        val p = TouchTree.resolve(ring, emptyList(), 0) as TouchTree.Pick.Do
+        assertSame(claude, p.slot)
+        assertEquals(listOf(0, 0), p.path)
+        assertSame(claude, (TouchTree.resolve(ring, listOf(0), 0) as TouchTree.Pick.Do).slot)
+    }
+
+    @Test fun emptySpotsAndRings() {
+        val spot = TouchTree.resolve(ring, listOf(0), 3) as TouchTree.Pick.Spot
+        assertEquals(listOf(0, 3), spot.path)
+        assertTrue(!spot.live)
+        assertTrue((TouchTree.resolve(ring, emptyList(), 2) as TouchTree.Pick.Spot).live)
+        assertEquals(listOf(0), (TouchTree.resolve(ring, listOf(0), TouchDoc.TAP) as TouchTree.Pick.Ring).path)
+        assertNull(TouchTree.resolve(ring, listOf(5), 0))
+    }
+
+    @Test fun turnsLeadIntoFoldersOnly() {
+        val t = TouchTree.of(TouchDoc.ZONES.map { it to if (it == Zone.APPS) ring else null })
+        assertEquals(7, t.nodes.size)
+        assertSame(ai, t.nodes[t.nodes[4].into[0]].folder)
+        assertEquals(0, t.nodes[4].into[4])
+    }
+
+    @Test fun builds() {
         val png = TouchDoc.Png(1, 1, ByteArray(10))
-        val rings = TouchDoc.ZONES.map { TouchDoc.Ring(png, List(9) { "x" }) }
-        val doc = TouchDoc.build(500, 500, 2f, png, rings, TouchDoc.Colors(0, 0, 0))
+        val nodes = TouchDoc.ZONES.map { TouchDoc.Node(it, emptyList(), List(8) { 0 }, List(9) { "x" }, List(8) { 0 }) }
+        val doc = TouchDoc.build(500, 500, 2f, png, TouchDoc.Tiles(png, 1, 1, 1), nodes, TouchDoc.Colors(0, 0, 0))
         assertEquals(0, doc[0].toInt()) // the header comes first
         assertTrue(doc.size > 1000)
     }

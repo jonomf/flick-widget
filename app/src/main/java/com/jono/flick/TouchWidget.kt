@@ -40,7 +40,9 @@ class TouchWidget : AppWidgetProvider() {
         /** What Android calls the text a widget document sends along. */
         const val METADATA = "remotecompose_metadata"
 
-        /** The biggest side drawn: the home screen allows a widget 20 MB of pictures. */
+        /** The home screen allows a widget 20 MB of pictures. */
+        private const val MOST_BYTES = 18_000_000L
+        /** The biggest side drawn. */
         private const val MAX_PX = 1080
 
         /** What each widget shows now: sending the same again could interrupt a swipe. */
@@ -91,16 +93,18 @@ class TouchWidget : AppWidgetProvider() {
             Landscape(d * side / minOf(w, h), Landscape.Colors(panel, ink, ctx.getColor(R.color.accent_text)), Store.quadClear(ctx)) {
                 DateFormat.format(clock, it).toString()
             }.draw(Canvas(picture), side.toFloat(), scene, System.currentTimeMillis())
-            val px = (side * TouchDoc.RING).toInt()
-            val rings = TouchDoc.ZONES.map { z ->
-                val ring = ring(ctx, z)
-                TouchDoc.Ring(
-                    RingArt.png(RingArt.draw(ctx, ring ?: Slot.Folder(z.title), px)),
-                    if (ring == null) List(TouchDoc.TAP + 1) { "Not connected" } else RingArt.names(ring, z.title, d, minOf(w, h) * TouchDoc.RING),
+            val tree = TouchTree.of(TouchDoc.ZONES.map { it to ring(ctx, it) }, if (Build.VERSION.SDK_INT < 37) TouchTree.MOST_16 else TouchTree.MOST)
+            val items = tree.nodes.flatMap { it.folder?.slots.orEmpty().filterNotNull() }
+            val tiles = RingArt.tiles(ctx, items, side * TouchDoc.RING, MOST_BYTES - 4L * side * side)
+            var tile = 0
+            val nodes = tree.nodes.map { n ->
+                TouchDoc.Node(
+                    n.zone, n.path, List(Slot.SLOTS) { i -> if (n.folder?.slots?.get(i) == null) 0 else ++tile },
+                    RingArt.names(n, d, minOf(w, h) * TouchDoc.RING), n.into.toList(),
                 )
             }
             val lit = ctx.getColor(R.color.accent_text) and 0xFFFFFF or 0x66000000
-            return TouchDoc.build(w, h, d, RingArt.png(picture), rings, TouchDoc.Colors(ctx.getColor(R.color.widget_bg), ink, lit))
+            return TouchDoc.build(w, h, d, RingArt.png(picture), tiles, nodes, TouchDoc.Colors(ctx.getColor(R.color.widget_bg), ink, lit))
         }
 
         /** The ring [z] has now; null when its app was never heard from. */
@@ -143,28 +147,37 @@ class TouchWidget : AppWidgetProvider() {
 class TouchPickActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        TouchDoc.parse(intent.extras?.get(TouchWidget.METADATA)?.toString())?.let { (z, pick) -> runCatching { act(z, pick) } }
+        TouchDoc.parse(intent.extras?.get(TouchWidget.METADATA)?.toString())?.let { p -> runCatching { act(p) } }
         finish()
         @Suppress("DEPRECATION")
         overridePendingTransition(0, 0)
     }
 
-    private fun act(z: Zone, pick: Int) {
+    private fun act(p: TouchDoc.Picked) {
+        val z = p.zone
         val ring = TouchWidget.ring(this, z)
-        // A tap, or a zone with nothing in it yet: its full ring (which says what's missing).
-        if (pick == TouchDoc.TAP || ring == null) return open(FlickActivity.ringIntent(this, z), z)
-        val s = ring.slots[pick]
+        // A zone with nothing in it yet, or a folder that's gone: its full ring (which says what's missing).
+        when (val r = ring?.let { TouchTree.resolve(it, p.path, p.pick) }) {
+            null -> open(FlickActivity.ringIntent(this, z), z)
+            is TouchTree.Pick.Ring -> open(FlickActivity.ringIntent(this, z, r.path), z)
+            is TouchTree.Pick.Spot -> when {
+                r.live -> open(FlickActivity.ringIntent(this, z, r.path.dropLast(1)), z)
+                z != Zone.FEEL -> open(FlickActivity.emptyIntent(this, r.path, z.takeIf { it != Zone.APPS }), z)
+            }
+            is TouchTree.Pick.Do -> run(z, r.slot, ring.names(r.path.dropLast(1)))
+        }
+    }
+
+    private fun run(z: Zone, s: Slot, route: List<String>) {
         when {
-            s == null -> if (z != Zone.FEEL) open(FlickActivity.emptyIntent(this, listOf(pick), z.takeIf { it != Zone.APPS }), z)
-            s is Slot.Folder && s.answer == null -> open(FlickActivity.ringIntent(this, z, listOf(pick)), z)
-            Store.practice(this) -> Toast.makeText(this, "Practice: ${z.title}, ${s.label}", Toast.LENGTH_SHORT).show()
-            s is Slot.Folder -> {
+            Store.practice(this) -> Toast.makeText(this, "Practice: ${(listOf(z.title) + route + s.label).joinToString(" › ")}", Toast.LENGTH_SHORT).show()
+            s is Slot.Folder -> { // an answer
                 NowLink.send(this, s.answer!!, System.currentTimeMillis())
                 Toast.makeText(this, "Feeling sent to Now", Toast.LENGTH_SHORT).show()
             }
             Actions.run(this, s) -> {
                 Store.addNode(this, s)
-                if (s is Slot.App) Store.addRecent(this, s.pkg, s.label, "")
+                if (s is Slot.App) Store.addRecent(this, s.pkg, s.label, route.joinToString(" › "))
                 WidgetRenderer.renderAll(this)
             }
         }
