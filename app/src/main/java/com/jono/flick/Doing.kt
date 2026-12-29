@@ -50,10 +50,14 @@ object Doing {
         val symbol: String get() = emoji.ifBlank { name.take(1).uppercase() }
         val label: String get() = listOf(emoji, name).filter { it.isNotBlank() }.joinToString(" ")
     }
-    /** [also]: the other activities on it; [with]: who's there. (Only from a Now that says.) */
+    /**
+     * [also]: the other activities on it; [with]: who's there. (Only from a Now that says.) [alone]: you said
+     * there's no one; without it, nobody in [with] only means it wasn't said.
+     */
     class On(
         val act: Long, val name: String, val emoji: String, val title: String?, val since: Long,
         val also: List<Thing> = emptyList(), val with: List<Thing> = emptyList(), val place: Thing? = null, val context: Thing? = null,
+        val alone: Boolean = false,
     )
     class Up(val ref: String, val title: String, val line: String, val phase: String, val tap: String)
     class Act(val id: Long, val name: String, val emoji: String)
@@ -75,6 +79,8 @@ object Doing {
         val events: List<Event> = emptyList(),
         /** This Now knows events (it sends them, even when there are none). */
         val takesEvents: Boolean = false,
+        /** The last place said, when what's on (or nothing) has none. */
+        val lastPlace: Thing? = null,
     )
     /** Something that happened at [at] while what was on went on ("messaged Sam"). [act]: null when it's only words. */
     class Event(val at: Long, val act: Thing?, val with: List<Thing>, val note: String?)
@@ -100,6 +106,7 @@ object Doing {
                     it.optLong("act"), it.optString("name"), it.optString("emoji"),
                     it.optStr("title"), it.optLong("since"),
                     things(it, "also"), things(it, "with"), thing(it.optJSONObject("place")), thing(it.optJSONObject("context")),
+                    it.optBoolean("alone"),
                 )
             }
             val up = o.optJSONObject("up")?.let {
@@ -127,7 +134,7 @@ object Doing {
                 m.optInt("face").takeIf { it in 1..5 }?.let { Mood(it, m.optString("name"), m.optLong("at"), m.optString("emoji"), things(m, "tags")) }
             }
             Ring(o.optLong("at"), on, up, o.optBoolean("lock", false), groups, spare, mood, o.optLong("idle").takeIf { it > 0 }, day(o.optJSONArray("day")),
-                events(o.optJSONArray("events")), o.has("events"))
+                events(o.optJSONArray("events")), o.has("events"), thing(o.optJSONObject("lastPlace")))
         }.getOrNull()
     }
 
