@@ -43,6 +43,11 @@ object ZoneLink {
                 if (!ok) android.widget.Toast.makeText(ctx, "Couldn't open Now's panel. Is Now up to date?", android.widget.Toast.LENGTH_LONG).show()
                 return ok
             }
+            if (a.key == Wheels.DAY) {
+                val ok = DayLink.open(ctx)
+                if (!ok) android.widget.Toast.makeText(ctx, "Couldn't open the day. Is Now up to date?", android.widget.Toast.LENGTH_LONG).show()
+                return ok
+            }
             val answer = Wheels.answer(a.key, Doing.parse(Store.nowRing(ctx)))
             val at = System.currentTimeMillis()
             when {
@@ -129,7 +134,10 @@ object ZoneLink {
         fun missing(what: String) = FlickView(ui, Slot.Folder(z.title), l).apply { useFixed(listOf(what, "isn't", "connected")) }
         return when (z) {
             Zone.APPS -> FlickView(ui, Store.menu(ui), l)
-            Zone.FEEL -> if (nowRing == null) missing("Now") else FlickView(ui, Slot.Folder("Feeling"), l).apply { useFeelOnly() }
+            Zone.FEEL -> if (nowRing == null) missing("Now") else {
+                DayLink.prepare(ui)
+                FlickView(ui, Slot.Folder("Feeling"), l).apply { useFeelOnly() }
+            }
             Zone.ALL -> {
                 val apps = Store.menu(ui)
                 FlickView(ui, apps, l).apply {

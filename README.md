@@ -45,7 +45,7 @@ pile of pictures with a few words (`Landscape.kt`, gathered by `SceneLoader.kt`)
 - **Now**: the emoji of everything that's on, stacked; the people there as round pictures; how long, where, the next planned step.
 - **Feeling**: the last one, how long ago, and the words chosen with it (it fades after six hours). Around the middle, the day so
   far, clockwise, the outer arc first: each stretch its activities, who was there and how it felt. Longer stretches are bigger; when
-  they don't all fit, the shortest go.
+  they don't all fit, the shortest go. Its ring's centre, or a flick down, opens the day as a panel (Now draws it): notes and other days too.
 - **Media**: the cover with play or pause on it, recent covers behind it, title and line.
 - **Momma**: her symbol, title and line.
 - **Apps**: the Apps ring itself, up, right, down and left bigger.

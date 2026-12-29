@@ -226,13 +226,23 @@ object Doing {
         return root
     }
 
-    /** The optional third ring: five faces. Each face is an answer with nothing after it. */
-    fun feelMenu(): Slot.Folder {
+    /** Flick → Now: the day as a panel (an activity too), with [EXTRA_PICTURES]. */
+    const val ACTION_DAY = "com.jono.nowwidget.action.DAY"
+    const val EXTRA_PICTURES = "pictures"
+    /** Where the day is in the feeling ring: down, clear of the faces. */
+    const val DAY_SLOT = 4
+
+    /**
+     * The optional third ring: five faces. Each face is an answer with nothing after it. [day]: the way into
+     * the day's panel too (the feeling zone's own ring; not the one that asks after an app opens).
+     */
+    fun feelMenu(day: Boolean = false): Slot.Folder {
         val f = Slot.Folder("How is it?")
         FEEL_SLOTS.forEachIndexed { i, s ->
             val n = i + 1
             f.slots[s] = Slot.Folder(n.toString(), MutableList(Slot.SLOTS) { null }, Answer(Pick.FEEL, feel = n), faceGlyph(n))
         }
+        if (day) f.slots[DAY_SLOT] = Wheels.day()
         return f
     }
 

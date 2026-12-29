@@ -148,6 +148,13 @@ class DoingTest {
         assertEquals(listOf("Nothing on"), Doing.onLines(Doing.parse("""{"v":1,"at":1}""")!!, false, clock))
     }
 
+    @Test fun theDayIsInTheFeelingZonesRingOnly() {
+        assertEquals(null, Doing.feelMenu().slots[Doing.DAY_SLOT])
+        val f = Doing.feelMenu(day = true)
+        assertEquals(Wheels.DAY, Wheels.keyOf(f.slots[Doing.DAY_SLOT]))
+        assertEquals(null, Doing.along(f, listOf(Doing.DAY_SLOT))) // not an answer for Now
+    }
+
     @Test fun feelRing() {
         val f = Doing.feelMenu()
         assertEquals(listOf(1, 2, 3, 4, 5), Doing.FEEL_SLOTS.map { (f.slots[it] as Slot.Folder).answer!!.feel })

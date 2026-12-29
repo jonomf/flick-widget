@@ -141,7 +141,7 @@ object Zones {
         }
         ring?.let {
             put(Zone.NOW, Doing.menu(it, apps, wheel = wheels[Zone.NOW]), it.on?.let { on -> on.emoji.ifBlank { on.name.take(1) } } ?: Doing.GLYPH_NOTHING)
-            put(Zone.FEEL, Doing.feelMenu(), Doing.faceGlyph(it.mood?.face ?: 4))
+            put(Zone.FEEL, Doing.feelMenu(day = true), Doing.faceGlyph(it.mood?.face ?: 4))
         }
         put(Zone.APPS, apps, null)
         sent.forEach { (z, s) -> if (s != null && z in ALL_SLOTS) put(z, wheels[z] ?: s.ring, s.state.glyph.ifBlank { z.title.take(1) }) }
