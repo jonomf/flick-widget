@@ -449,11 +449,13 @@ class Landscape(private val density: Float, private val colors: Colors, private 
 
     /**
      * The day around the middle circle, clockwise like a clock: the outer arc first, then the inner one.
-     * Each stretch is its activities in a pile, who was there, how it felt.
+     * Each stretch is its activities in a pile, who was there, how it felt; a one-off event stands where it
+     * happened, smaller, with who it was about and "…" when it has words.
      */
     private fun drawDay(c: Canvas, half: Float, hub: Float, s: Scene, at: Long) {
         val day = s.now?.day.orEmpty()
-        if (day.isEmpty()) return
+        val events = s.now?.events.orEmpty()
+        if (day.isEmpty() && events.isEmpty()) return
         val size = half * 2
         val tall = size * 0.096f
         val step = size * 0.080f
@@ -463,7 +465,7 @@ class Landscape(private val density: Float, private val colors: Colors, private 
             val from = (label + step / 2) / r
             Arc(r, from, ((HALF_PI - tall * 0.42f / r - from) / (step / r)).toInt() + 1)
         }
-        val sets = Day.fit(day, arcs.sumOf { it.fits }, at)
+        val sets = Day.fit(day, arcs.sumOf { it.fits }, at, events)
         var k = 0
         for (arc in arcs) {
             if (k >= sets.size) break
@@ -491,14 +493,23 @@ class Landscape(private val density: Float, private val colors: Colors, private 
     private fun drawStretch(c: Canvas, d: Doing.Stretch, x: Float, y: Float, tall: Float, s: Scene, at: Long) {
         // Longer ones a little bigger.
         val long = Day.length(d, at)
-        val e = tall * (if (long < 20 * 60_000L) 0.62f else if (long < 90 * 60_000L) 0.72f else 0.84f)
+        val e = tall * (if (d.event) 0.56f else if (long < 20 * 60_000L) 0.62f else if (long < 90 * 60_000L) 0.72f else 0.84f)
         d.acts.getOrNull(1)?.let { symbol(c, it.symbol, x + e * 0.30f, y - tall * 0.16f, e * 0.72f) }
         symbol(c, d.acts[0].symbol, x - (if (d.acts.size > 1) e * 0.10f else 0f), y - tall * 0.04f, e)
         val r = tall * 0.21f
         d.with.take(3).withIndex().reversed().forEach { (k, p) ->
             avatar(c, p, s.photos[People.key(p.name)], x - tall * 0.22f + r * 1.25f * k, y + tall * 0.30f, r, dp(0.75f))
         }
+        if (d.note) dots(c, x + tall * 0.27f, y + tall * 0.27f, tall * 0.15f)
         if (d.face != null || d.feel.isNotBlank()) feeling(c, x + tall * 0.30f, y - tall * 0.32f, tall * 0.19f, d.feel, d.face, 255)
+    }
+
+    /** "…" in a white bubble: there's a note. */
+    private fun dots(c: Canvas, x: Float, y: Float, r: Float) {
+        rim.color = Color.WHITE
+        c.drawRoundRect(x - r * 1.35f, y - r * 0.8f, x + r * 1.35f, y + r * 0.8f, r * 0.8f, r * 0.8f, rim)
+        fill.color = 0xFF333333.toInt()
+        for (k in -1..1) c.drawCircle(x + k * r * 0.68f, y, r * 0.24f, fill)
     }
 
     /** Feeling [n], 1 to 5, from a frown to a smile; not known: just the eyes. */
@@ -526,10 +537,19 @@ class Landscape(private val density: Float, private val colors: Colors, private 
 
 /** The day's stretches, made to fit. Pure, unit-tested. */
 object Day {
-    fun length(d: Doing.Stretch, at: Long) = (d.to ?: at) - d.at
+    /** An event counts as this long when there isn't room for everything: shorter stretches go before it. */
+    private const val EVENT_MS = 20 * 60_000L
 
-    /** At most [n], in order: the same thing with the same people in a row is one; then the shortest go (never the latest). */
-    fun fit(day: List<Doing.Stretch>, n: Int, at: Long): List<Doing.Stretch> {
+    fun length(d: Doing.Stretch, at: Long) = if (d.event) EVENT_MS else (d.to ?: at) - d.at
+
+    /** An event, to stand among the stretches. */
+    fun mark(e: Doing.Event) = Doing.Stretch(
+        e.at, e.at, listOf(e.act ?: Doing.Thing("", Doing.GLYPH_NOTE)), e.with, event = true, note = e.note != null,
+    )
+
+    /** At most [n], in order: the same thing with the same people in a row is one; then the shortest go (never the latest, or
+     * what's going on). [events] stand where they happened. */
+    fun fit(day: List<Doing.Stretch>, n: Int, at: Long, events: List<Doing.Event> = emptyList()): List<Doing.Stretch> {
         if (n <= 0) return emptyList()
         val out = ArrayList<Doing.Stretch>()
         fun key(d: Doing.Stretch) = d.acts.map { it.name } to d.with.map { it.name }
@@ -542,8 +562,13 @@ object Day {
                 out += d
             }
         }
-        while (out.size > n) out.removeAt((0 until out.size - 1).minByOrNull { length(out[it], at) }!!)
-        return out
+        // (A stable sort: an event at the very start of a stretch comes after it.)
+        val all = (out + events.map { mark(it) }).sortedBy { it.at }.toMutableList()
+        while (all.size > n) {
+            val goes = (0 until all.size - 1).filter { all[it].to != null }.minByOrNull { length(all[it], at) } ?: 0
+            all.removeAt(goes)
+        }
+        return all
     }
 }
 

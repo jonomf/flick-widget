@@ -11,8 +11,13 @@ object Wheels {
     const val UP = "up"
     const val NOTHING = "nothing"
     const val NOTE = "note"
+    const val EVENT = "event"
     const val PANEL = "panel"
+    const val DAY = "day"
     private const val ACT = "act:"
+
+    /** The day so far as a panel: Now's timeline. */
+    fun day() = Slot.Act(Zone.NOW, DAY, "The day", "🗓️")
 
     /** The key of an item one app provides: an action, or a list it fills itself. */
     fun keyOf(s: Slot?): String? = when (s) {
@@ -34,6 +39,9 @@ object Wheels {
         Slot.Act(Zone.NOW, NOTHING, "Nothing right now", Doing.GLYPH_NOTHING),
         Slot.Act(Zone.NOW, NOTE, "Add a note", Doing.GLYPH_NOTE),
         Slot.Act(Zone.NOW, PANEL, "Details", "☰"),
+        day(),
+    ) + listOfNotNull(
+        if (ring.takesEvents) Slot.Act(Zone.NOW, EVENT, "Something happened", Doing.GLYPH_EVENT) else null,
     ) + ring.groups.flatMap { it.acts }.distinctBy { it.id }.map { act(it) }
 
     /** Now's own arrangement: the planned step up, its groups clockwise, then nothing and a note. */
@@ -53,6 +61,7 @@ object Wheels {
         }
         root.slots[Doing.SPARE_SLOTS[0]] = o[NOTHING]
         root.slots[Doing.SPARE_SLOTS[1]] = o[NOTE]
+        if (root.slots[Doing.EVENT_SLOT] == null) root.slots[Doing.EVENT_SLOT] = o[EVENT]
         return root
     }
 
@@ -60,6 +69,7 @@ object Wheels {
     fun answer(key: String, ring: Doing.Ring?): Doing.Answer? = when {
         key == NOTHING -> Doing.Answer(Doing.Pick.NOTHING)
         key == NOTE -> Doing.Answer(Doing.Pick.NOTE)
+        key == EVENT -> Doing.Answer(Doing.Pick.EVENT)
         key == UP -> ring?.up?.let { Doing.Answer(Doing.Pick.UP, ref = it.ref, tap = it.tap) }
         key.startsWith(ACT) -> key.removePrefix(ACT).toLongOrNull()?.let { Doing.Answer(Doing.Pick.ACT, act = it) }
         else -> null

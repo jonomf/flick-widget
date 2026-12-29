@@ -81,7 +81,7 @@ class FlickView(
     private var phase = Phase.APPS
     private var doingRing: Doing.Ring? = null
     private var doingRoot: Slot.Folder? = null
-    private val feelRoot by lazy { Doing.feelMenu() }
+    private val feelRoot by lazy { Doing.feelMenu(day = feelOnly) }
     private var firstTouch: Recognizer.Pt? = null
     /** An answer went to Now in this opening (so a feeling may follow). */
     private var answered: Doing.Answer? = null
@@ -170,7 +170,7 @@ class FlickView(
     }
 
     /** After an app opens: whether to offer the feeling ring over it. */
-    val wantsFeel: Boolean get() = answered.let { it != null && it.pick != Doing.Pick.NOTE && it.pick != Doing.Pick.FEEL }
+    val wantsFeel: Boolean get() = answered.let { it != null && !it.pick.opens && it.pick != Doing.Pick.FEEL }
 
     /** Where the rings after the first go (view coordinates). */
     val ringAnchor: Recognizer.Pt get() = firstTouch ?: anchor
@@ -599,6 +599,11 @@ class FlickView(
                 phase = Phase.APPS
                 showRing(appsFolder(), ringAt, appsPath)
             }
+            // The feeling zone's ring: its timeline, opened up.
+            feelOnly -> {
+                buzz(HapticFeedbackConstants.CONFIRM)
+                launch(Wheels.day(), emptyList(), ringAt.x, ringAt.y)
+            }
             else -> listener.onClose()
         }
     }
@@ -608,7 +613,7 @@ class FlickView(
         buzz(HapticFeedbackConstants.CONFIRM)
         if (!Store.practice(context)) listener.onAnswer(a, System.currentTimeMillis())
         return when (a.pick) {
-            Doing.Pick.NOTE, Doing.Pick.FEEL -> {
+            Doing.Pick.NOTE, Doing.Pick.EVENT, Doing.Pick.FEEL -> {
                 listener.onClose()
                 false
             }
@@ -1492,7 +1497,7 @@ class FlickView(
             if (doingTop) drawOnHub(c, o)
             hub?.let { drawLinesHub(c, o, it, if (wheel == Zone.NOW) "Details ›" else null) }
         } else if (feel) {
-            drawLinesHub(c, o, listOfNotNull(openedName?.let { "Opened $it" }, "How is it?"), null)
+            drawLinesHub(c, o, listOfNotNull(openedName?.let { "Opened $it" }, "How is it?"), if (feelOnly) "The day ›" else null)
             if (!feelOnly) {
                 drawChip(c, o.x, o.y + ringR + bubbleR + dp(16f), "Optional: flick or tap a face", text, 220f)
             }
@@ -1551,7 +1556,7 @@ class FlickView(
             if (doingTop && !mixed && i == Doing.UP_SLOT && (s as? Slot.Folder)?.answer?.pick == Doing.Pick.UP) {
                 // The planned step: a longer label, above it, clear of its neighbours.
                 drawChip(c, x, y - bubbleR - dp(15f), label, text, 200f)
-            } else if (!feel) {
+            } else if (!feel || s is Slot.Act) {
                 drawChip(c, x, y + bubbleR + dp(13f), label, text)
             }
         }

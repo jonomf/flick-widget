@@ -23,6 +23,22 @@ class WheelsTest {
         assertEquals("first one straight on", "act:3", ((w.slots[1] as Slot.Folder).slots[1] as Slot.Act).key)
     }
 
+    /** "Something happened" takes a direction no group has; it opens Now's box, so no apps come after. */
+    @Test fun eventsHaveAPlaceWhenThereIsRoom() {
+        fun ring(groups: Int, more: String = ""","events":[]""") = Doing.parse(
+            """{"v":1,"at":1,"groups":[${(1..groups).joinToString(",") { """{"name":"G$it","acts":[{"id":$it,"name":"A$it","emoji":""}]}""" }}]$more}""",
+        )!!
+        val apps = Slot.Folder("Flick").apply { slots[0] = Slot.App("p.a", "a") }
+        assertEquals(Wheels.EVENT, Wheels.keyOf(Wheels.nowDefault(ring(4)).slots[Doing.EVENT_SLOT]))
+        val f = Doing.menu(ring(4), apps).slots[Doing.EVENT_SLOT] as Slot.Folder
+        assertEquals(Doing.Pick.EVENT, f.answer!!.pick)
+        assertTrue(f.answer!!.pick.opens && f.slots.all { it == null })
+        assertEquals("a fifth group keeps its place", "act:5", Wheels.keyOf(Wheels.nowDefault(ring(5)).slots[Doing.EVENT_SLOT]))
+        assertTrue("still there to put on the wheel", Wheels.nowOptions(ring(5)).any { Wheels.keyOf(it) == Wheels.EVENT })
+        assertNull("a Now that doesn't know events", Wheels.nowDefault(ring(4, "")).slots[Doing.EVENT_SLOT])
+        assertEquals(Doing.Pick.EVENT, Wheels.answer(Wheels.EVENT, null)!!.pick)
+    }
+
     @Test fun answers() {
         assertEquals(9L, Wheels.answer("act:9", ring())!!.act)
         assertNull("nothing planned", Wheels.answer(Wheels.UP, ring()))

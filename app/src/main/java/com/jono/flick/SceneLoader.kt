@@ -23,7 +23,7 @@ object SceneLoader {
         fun photo(name: String): Bitmap? = People.match(name, pictures.keys)?.let { Icons.photo(ctx, pictures.getValue(it)) }
         return Scene(
             now = now,
-            photos = (now?.on?.with.orEmpty() + now?.day.orEmpty().flatMap { it.with }).distinctBy { People.key(it.name) }.mapNotNull { p -> photo(p.name)?.let { People.key(p.name) to it } }.toMap(),
+            photos = (now?.on?.with.orEmpty() + now?.day.orEmpty().flatMap { it.with } + now?.events.orEmpty().flatMap { it.with }).distinctBy { People.key(it.name) }.mapNotNull { p -> photo(p.name)?.let { People.key(p.name) to it } }.toMap(),
             media = media?.state,
             cover = media?.state?.art?.let { art(ctx, it, size / 3) },
             recent = media?.let { Zones.covers(it) }.orEmpty().take(2).mapNotNull { art(ctx, it, size / 5) },
