@@ -105,7 +105,7 @@ class TouchWidget : AppWidgetProvider() {
         /** The ring [z] has now; null when its app was never heard from. */
         fun ring(ctx: Context, z: Zone): Slot.Folder? = when (z) {
             Zone.APPS -> Store.menu(ctx)
-            Zone.FEEL -> if (Store.nowRing(ctx) == null) null else Doing.feelMenu()
+            Zone.FEEL -> if (Store.nowRing(ctx) == null) null else Doing.feelMenu(day = true)
             else -> ZoneLink.wheel(ctx, z)
         }
 
