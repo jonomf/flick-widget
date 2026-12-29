@@ -162,4 +162,14 @@ class WheelsTest {
             for (cx in listOf(x, x + MediaArc.SIDE)) for (cy in listOf(y, y + MediaArc.SIDE)) assertEquals(t, Zone.MEDIA, Quad.at(cx * 1000, cy * 1000, 1000f))
         }
     }
+
+    @Test fun whichOneItIsCanGoOnTheWheel() {
+        val r = Doing.parse("""{"v":1,"at":1,"on":{"act":5,"name":"Game","emoji":"G","title":"Chess","ask":"Which game?","since":1}}""")!!
+        assertEquals("Which game?", Wheels.nowOptions(r).first { Wheels.keyOf(it) == Wheels.WHICH }.label)
+        assertEquals(Doing.Pick.WHICH, Wheels.answer(Wheels.WHICH, r)!!.pick)
+        assertTrue(Wheels.answer(Wheels.WHICH, r)!!.pick.opens)
+        // An older Now, or nothing on: not offered.
+        val old = Doing.parse("""{"v":1,"at":1,"on":{"act":5,"name":"Game","emoji":"G","title":null,"since":1}}""")!!
+        assertTrue(Wheels.nowOptions(old).none { Wheels.keyOf(it) == Wheels.WHICH })
+    }
 }

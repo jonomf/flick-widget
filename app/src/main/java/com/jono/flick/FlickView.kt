@@ -613,7 +613,7 @@ class FlickView(
         buzz(HapticFeedbackConstants.CONFIRM)
         if (!Store.practice(context)) listener.onAnswer(a, System.currentTimeMillis())
         return when (a.pick) {
-            Doing.Pick.NOTE, Doing.Pick.EVENT, Doing.Pick.FEEL -> {
+            Doing.Pick.NOTE, Doing.Pick.EVENT, Doing.Pick.WHICH, Doing.Pick.FEEL -> {
                 listener.onClose()
                 false
             }

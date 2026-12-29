@@ -12,6 +12,8 @@ object Wheels {
     const val NOTHING = "nothing"
     const val NOTE = "note"
     const val EVENT = "event"
+    /** Which game, which movie: what exactly it is that's on. */
+    const val WHICH = "which"
     const val PANEL = "panel"
     const val DAY = "day"
     private const val ACT = "act:"
@@ -42,6 +44,7 @@ object Wheels {
         day(),
     ) + listOfNotNull(
         if (ring.takesEvents) Slot.Act(Zone.NOW, EVENT, "Something happened", Doing.GLYPH_EVENT) else null,
+        ring.on?.let { on -> on.ask?.let { Slot.Act(Zone.NOW, WHICH, it, Doing.GLYPH_WHICH) } },
     ) + ring.groups.flatMap { it.acts }.distinctBy { it.id }.map { act(it) }
 
     /** Now's own arrangement: the planned step up, its groups clockwise, then nothing and a note. */
@@ -69,6 +72,7 @@ object Wheels {
     fun answer(key: String, ring: Doing.Ring?): Doing.Answer? = when {
         key == NOTHING -> Doing.Answer(Doing.Pick.NOTHING)
         key == NOTE -> Doing.Answer(Doing.Pick.NOTE)
+        key == WHICH -> Doing.Answer(Doing.Pick.WHICH)
         key == EVENT -> Doing.Answer(Doing.Pick.EVENT)
         key == UP -> ring?.up?.let { Doing.Answer(Doing.Pick.UP, ref = it.ref, tap = it.tap) }
         key.startsWith(ACT) -> key.removePrefix(ACT).toLongOrNull()?.let { Doing.Answer(Doing.Pick.ACT, act = it) }

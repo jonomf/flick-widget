@@ -55,6 +55,7 @@ object NowLink {
         when (a.pick) {
             Doing.Pick.NOTE -> openNote(ctx, at)
             Doing.Pick.EVENT -> openEvent(ctx, at)
+            Doing.Pick.WHICH -> openBox(ctx, Doing.ACTION_TITLE, at)
             else -> return false
         }
         return true

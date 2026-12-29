@@ -19,6 +19,8 @@ object Doing {
     const val ACTION_NOTE = "com.jono.nowwidget.action.NOTE"
     /** Flick → Now: open the event box, for something that just happened (an activity too). */
     const val ACTION_EVENT = "com.jono.nowwidget.action.EVENT"
+    /** Flick → Now: open the box that says which one it is that's on, the game or the movie (an activity too). */
+    const val ACTION_TITLE = "com.jono.nowwidget.action.TITLE"
     /** Flick → Now: open the full panel (an activity too). */
     const val ACTION_PANEL = "com.jono.nowwidget.action.PANEL"
     /** Flick → Now: the answer. */
@@ -31,10 +33,10 @@ object Doing {
     const val NOW_CERT_SHA256 = "4C87AE7C4427F5906EAC2B5C025C9F704CBA56BB0FBBE02E98817912DC2590B8"
 
     enum class Pick {
-        UP, ACT, NOTHING, NOTE, EVENT, FEEL;
+        UP, ACT, NOTHING, NOTE, EVENT, WHICH, FEEL;
 
         /** Opens a box of Now's, rather than telling it something: no apps come after. */
-        val opens: Boolean get() = this == NOTE || this == EVENT
+        val opens: Boolean get() = this == NOTE || this == EVENT || this == WHICH
     }
 
     class Answer(
@@ -58,6 +60,8 @@ object Doing {
         val act: Long, val name: String, val emoji: String, val title: String?, val since: Long,
         val also: List<Thing> = emptyList(), val with: List<Thing> = emptyList(), val place: Thing? = null, val context: Thing? = null,
         val alone: Boolean = false,
+        /** How to ask which one it is ("Which game?"); null: not something to ask, or an older Now. */
+        val ask: String? = null,
     )
     class Up(val ref: String, val title: String, val line: String, val phase: String, val tap: String)
     class Act(val id: Long, val name: String, val emoji: String)
@@ -106,7 +110,7 @@ object Doing {
                     it.optLong("act"), it.optString("name"), it.optString("emoji"),
                     it.optStr("title"), it.optLong("since"),
                     things(it, "also"), things(it, "with"), thing(it.optJSONObject("place")), thing(it.optJSONObject("context")),
-                    it.optBoolean("alone"),
+                    it.optBoolean("alone"), it.optStr("ask"),
                 )
             }
             val up = o.optJSONObject("up")?.let {
@@ -174,6 +178,7 @@ object Doing {
     const val GLYPH_NOTHING = "○"
     const val GLYPH_NOTE = "✎"
     const val GLYPH_EVENT = "✦"
+    const val GLYPH_WHICH = "🏷️"
     /** A Now with room to spare (fewer than five groups) has "Something happened" here. */
     const val EVENT_SLOT = 5
     /** Faces are drawn, not typed: glyph "face:N". */
@@ -302,7 +307,7 @@ object Doing {
                 a.tap?.let { m["tap"] = it }
             }
             Pick.FEEL -> a.feel?.let { m["feel"] = it }
-            Pick.NOTHING, Pick.NOTE, Pick.EVENT -> {}
+            Pick.NOTHING, Pick.NOTE, Pick.EVENT, Pick.WHICH -> {}
         }
         m["at"] = at
         return m
