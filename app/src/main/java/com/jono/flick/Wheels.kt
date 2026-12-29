@@ -155,6 +155,64 @@ object Wheels {
     fun withAppFolders(options: List<Slot>, apps: (String) -> List<Slot.App>): List<Slot> =
         options.map { if (isRecents(it)) appFolder(it, 0, apps) else it }
 
+    /** The media tiles, round the middle from 9 o'clock to 12: their type, its folder's name, and its direction. */
+    private val TILES = listOf(Triple("MUSIC", "Music", 6), Triple("PODCASTS", "Podcasts", 7), Triple("BOOKS", "Audiobooks", 0))
+
+    /** The direction of the tile for [type] ([Zones.Tile.type]); null when there's no such tile. */
+    fun tileSlot(type: String): Int? = TILES.firstOrNull { it.first == type }?.third
+
+    /**
+     * Media's wheel with its Music, Podcasts and Audiobooks folders where their tiles are, so a swipe towards a
+     * tile opens that app. What was there takes the folder's old place: nothing goes.
+     */
+    fun towardsTiles(layout: Slot.Folder): Slot.Folder {
+        val out = Slot.Folder(layout.name, layout.slots.toMutableList(), glyph = layout.glyph, live = layout.live)
+        for ((type, name, at) in TILES) {
+            val key = RECENT + type
+            fun holds(s: Slot?) = s is Slot.Folder && s.live == null && s.slots.any { it is Slot.App && it.pkg in MEDIA_APPS.getValue(key) }
+            val i = out.slots.indexOfFirst { keyOf(it) == key }.takeIf { it >= 0 }
+                ?: out.slots.indexOfFirst { it is Slot.Folder && it.live == null && it.name == name }.takeIf { it >= 0 }
+                ?: out.slots.indexOfFirst { holds(it) }
+            if (i == at) continue
+            if (i >= 0) {
+                val was = out.slots[at]
+                out.slots[at] = turned(out.slots[i], at - i)
+                out.slots[i] = turned(was, i - at)
+                continue
+            }
+            // Taken off the wheel: back on, if what's in its place has somewhere to go.
+            if (out.slots[at] != null) {
+                val free = out.slots.indices.firstOrNull { k -> out.slots[k] == null && TILES.none { it.third == k } } ?: continue
+                out.slots[free] = turned(out.slots[at], free - at)
+            }
+            out.slots[at] = Slot.Act(Zone.MEDIA, key, name, name.take(1))
+        }
+        return out
+    }
+
+    /** A folder moved [by] directions round its ring: what was straight on still is. */
+    private fun turned(s: Slot?, by: Int): Slot? {
+        val f = (s as? Slot.Folder)?.takeIf { it.live == null } ?: return s
+        val n = Slot.SLOTS
+        return Slot.Folder(f.name, MutableList(n) { f.slots[((it - by) % n + n) % n] }, f.answer, f.glyph)
+    }
+
+    /** [wheel] with each tile's own app straight on in its folder: swiping towards a book from Audible opens Audible, not Libby. */
+    fun tileAppsFirst(wheel: Slot.Folder, tiles: List<Zones.Tile>): Slot.Folder {
+        val out = Slot.Folder(wheel.name, wheel.slots.toMutableList(), glyph = wheel.glyph, live = wheel.live)
+        for (t in tiles) {
+            val at = tileSlot(t.type) ?: continue
+            val f = (out.slots[at] as? Slot.Folder)?.takeIf { it.live == null } ?: continue
+            val i = f.slots.indexOfFirst { it is Slot.App && it.pkg == t.pkg }
+            if (i < 0 || i == at) continue
+            val slots = f.slots.toMutableList()
+            slots[i] = f.slots[at]
+            slots[at] = f.slots[i]
+            out.slots[at] = Slot.Folder(f.name, slots, glyph = f.glyph)
+        }
+        return out
+    }
+
     /** Every key and where it sits. */
     fun places(root: Slot.Folder): Map<String, List<Int>> {
         val out = LinkedHashMap<String, List<Int>>()

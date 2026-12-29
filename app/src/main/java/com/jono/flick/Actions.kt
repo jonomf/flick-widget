@@ -17,8 +17,9 @@ object Actions {
     const val WHATSAPP = "com.whatsapp"
     const val WHATSAPP_BUSINESS = "com.whatsapp.w4b"
 
-    /** Returns false (and says why) when it couldn't be done. */
-    fun run(ctx: Context, item: Slot, opts: Bundle? = null, confirmed: Boolean = false): Boolean {
+    /** Returns false (and says why) when it couldn't be done. [browse]: a media app, where you choose something ([Browse]). */
+    fun run(ctx: Context, item: Slot, opts: Bundle? = null, confirmed: Boolean = false, browse: Boolean = false): Boolean {
+        if (browse && item is Slot.App && Browse.open(ctx, item, opts)) return true
         // A call that would start straight away: ask first, if that's the setting.
         if (!confirmed && item is Slot.Contact && item.action == Slot.Contact.CALL &&
             canCallDirectly(ctx) && Store.confirmCalls(ctx)

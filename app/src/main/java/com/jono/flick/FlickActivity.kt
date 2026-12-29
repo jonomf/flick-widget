@@ -215,7 +215,7 @@ class FlickActivity : Activity(), FlickView.Listener {
         view.visibility = View.INVISIBLE
         val feel = view.wantsFeel && !lockPad
         val at = view.ringAnchor
-        val ok = Actions.run(this, app, opts.toBundle())
+        val ok = Actions.run(this, app, opts.toBundle(), browse = editing == Zone.MEDIA)
         if (ok) SpotService.instance?.leavingHome()
         if (ok) Store.addNode(this, app)
         if (ok && app is Slot.App) {

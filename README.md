@@ -46,7 +46,11 @@ pile of pictures with a few words (`Landscape.kt`, gathered by `SceneLoader.kt`)
 - **Feeling**: the last one, how long ago, and the words chosen with it (it fades after six hours). Around the middle, the day so
   far, clockwise, the outer arc first: each stretch its activities, who was there and how it felt. Longer stretches are bigger; when
   they don't all fit, the shortest go. Its ring's centre, or a flick down, opens the day as a panel (Now draws it): notes and other days too.
-- **Media**: the cover with play or pause on it, recent covers behind it, title and line.
+- **Media**: the cover with play or pause on it, recent covers behind it, title and line. In the first-touch widget, three tiles
+  instead, in an arc round the middle: the latest music (9 o'clock), podcast (half past ten) and audiobook (12). Tap one to play
+  or pause it; swipe left, up-left or up to open its app where you choose something (`Browse.kt`: Pocket Casts' podcasts, another
+  app's "Library" shortcut; an app with neither opens as usual). Those directions are the Music, Podcasts and Audiobooks folders,
+  so a turn reaches the other apps in them.
 - **Momma**: her symbol, title and line.
 - **Apps**: the Apps ring itself, up, right, down and left bigger.
 

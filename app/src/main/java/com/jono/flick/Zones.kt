@@ -47,7 +47,12 @@ object Zones {
     /** How a zone stands: its big symbol (or picture), a title and one line. [on]: something's going on. */
     class State(val glyph: String, val title: String, val line: String, val art: String?, val on: Boolean)
     /** [ring]: its own arrangement. [options]: everything it offers, to build another from. */
-    class Sent(val at: Long, val state: State, val ring: Slot.Folder, val options: List<Slot>)
+    class Sent(val at: Long, val state: State, val ring: Slot.Folder, val options: List<Slot>, val tiles: List<Tile> = emptyList())
+    /**
+     * One of Media's tiles: the latest of its [type] (MUSIC, PODCASTS or BOOKS), played or paused by picking [key]. [pkg]: its app.
+     * [title] is empty when nothing of that type has played yet.
+     */
+    class Tile(val type: String, val key: String, val pkg: String, val glyph: String, val title: String, val line: String, val art: String?, val on: Boolean)
 
     fun parse(zone: Zone, json: String?): Sent? {
         if (json.isNullOrBlank()) return null
@@ -59,10 +64,17 @@ object Zones {
             Sent(
                 o.optLong("at"),
                 State(s.optString("glyph"), s.optString("title"), s.optString("line"), s.optStr("art"), s.optBoolean("on")),
-                ring, options(zone, o.optJSONArray("options"), ring),
+                ring, options(zone, o.optJSONArray("options"), ring), tiles(o.optJSONArray("tiles")),
             )
         }.getOrNull()
     }
+
+    private fun tiles(a: JSONArray?): List<Tile> = (0 until (a?.length() ?: 0)).mapNotNull { a!!.optJSONObject(it) }.map {
+        Tile(
+            it.optString("type"), it.optString("key"), it.optString("pkg"), it.optString("glyph"),
+            it.optString("title"), it.optString("line"), it.optStr("art"), it.optBoolean("on"),
+        )
+    }.filter { it.key.isNotEmpty() && Wheels.tileSlot(it.type) != null }.distinctBy { it.type }
 
     /** The covers on offer besides the one playing, each once: recent books and albums. */
     fun covers(s: Sent): List<String> {
@@ -180,6 +192,18 @@ object Quad {
     fun at(x: Float, y: Float, size: Float): Zone =
         if (kotlin.math.hypot(x - size / 2, y - size / 2) <= size * CENTRE) Zone.APPS
         else ZONES[(if (y >= size / 2) 2 else 0) + (if (x >= size / 2) 1 else 0)]
+}
+
+/** Media's three tiles, in an arc round the middle circle: music at 9 o'clock, podcast at half past ten, audiobook at 12. */
+object MediaArc {
+    /** One tile's side, as a part of the zones' size. */
+    const val SIDE = 0.225f
+    private const val EDGE = 0.008f
+    private const val NEAR = 0.49f - SIDE
+    private val AT = mapOf("MUSIC" to (EDGE to NEAR), "PODCASTS" to (0.03f to 0.03f), "BOOKS" to (NEAR to EDGE))
+
+    /** The left and top of [type]'s tile, as parts of the zones' size; null when it isn't one. */
+    fun at(type: String): Pair<Float, Float>? = AT[type]
 }
 
 /** Where the zones are on screen (pixels): equal cells, left to right, top to bottom. */

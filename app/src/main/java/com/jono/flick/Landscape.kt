@@ -9,6 +9,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Shader
 import android.text.TextPaint
+import android.text.TextUtils
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.min
@@ -27,6 +28,8 @@ class Scene(
     /** What's playing first, then recent ones. The first is null when what's playing has no cover. */
     val cover: Bitmap? = null,
     val recent: List<Bitmap> = emptyList(),
+    /** Music, podcast and audiobook, each with its cover. */
+    val tiles: List<Pair<Zones.Tile, Bitmap?>> = emptyList(),
     val momma: Zones.State? = null,
     val mommaPhoto: Bitmap? = null,
     /** The Apps ring, one per direction, clockwise from up. */
@@ -85,7 +88,12 @@ object Say {
  * Draws the touch spot: four corners and your apps in the middle, each corner a small pile of
  * pictures (stacked emoji, people, covers, the day) with a few words on its outer edge.
  */
-class Landscape(private val density: Float, private val colors: Colors, private val clear: Boolean, private val clock: (Long) -> String) {
+class Landscape(
+    private val density: Float, private val colors: Colors, private val clear: Boolean,
+    /** Media as three tiles that each play and pause: only where they can be tapped. */
+    private val mediaTiles: Boolean = false,
+    private val clock: (Long) -> String,
+) {
     class Colors(val panel: Int, val ink: Int, val accent: Int)
 
     private fun dp(v: Float) = v * density
@@ -153,6 +161,10 @@ class Landscape(private val density: Float, private val colors: Colors, private 
             c.drawCircle(half, half, hub, panel)
         }
         corners.forEach { (z, q) ->
+            if (z == Zone.MEDIA && mediaTiles && s.tiles.isNotEmpty()) {
+                s.tiles.forEach { (t, art) -> drawTile(c, size, t, art) }
+                return@forEach
+            }
             val text = when (z) {
                 Zone.NOW -> Say.now(s.now, at)
                 Zone.MOMMA -> Say.lines(s.momma, z)
@@ -334,6 +346,53 @@ class Landscape(private val density: Float, private val colors: Colors, private 
         c.drawCircle(bx, by, r, rim)
         val t = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = colors.ink; textAlign = Paint.Align.CENTER }
         symbol(c, sign, bx, by, r * 1.15f, t)
+    }
+
+    /** One of the three: its cover, what a tap does, and its title along the bottom (with its line while it plays). */
+    private fun drawTile(c: Canvas, size: Float, t: Zones.Tile, art: Bitmap?) {
+        val (left, top) = MediaArc.at(t.type) ?: return
+        val side = size * MediaArc.SIDE
+        val x = left * size + side / 2
+        val y = top * size + side / 2
+        val h = side / 2
+        val r = side * 0.14f
+        if (t.on) { // a ring round what's playing
+            fill.color = colors.accent
+            c.drawRoundRect(x - h, y - h, x + h, y + h, r, r, fill)
+        }
+        val inner = if (t.on) side - dp(5f) else side
+        if (art != null) {
+            cover(c, art, x, y, inner)
+        } else {
+            fill.color = colors.panel
+            c.drawRoundRect(x - inner / 2, y - inner / 2, x + inner / 2, y + inner / 2, r, r, fill)
+            val g = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = colors.ink; textAlign = Paint.Align.CENTER; if (t.title.isNotBlank()) alpha = 90 }
+            symbol(c, t.glyph.ifBlank { "♪" }, x, y, side * 0.5f, g)
+            if (t.title.isBlank()) return // nothing to play yet: a tap opens its app
+        }
+        val lines = if (side < dp(44f)) emptyList() else listOf(t.title, if (t.on) t.line else "").filter { it.isNotBlank() }
+        val text = (side * 0.125f).coerceAtLeast(dp(8.5f))
+        val tall = if (lines.isEmpty()) 0f else text * 1.2f * lines.size + side * 0.05f
+        if (lines.isNotEmpty()) {
+            path.reset()
+            path.addRoundRect(x - inner / 2, y - inner / 2, x + inner / 2, y + inner / 2, r, r, Path.Direction.CW)
+            c.save()
+            c.clipPath(path)
+            fill.color = 0xB3000000.toInt()
+            c.drawRect(x - h, y + inner / 2 - tall, x + h, y + inner / 2, fill)
+            c.restore()
+            val p = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; textAlign = Paint.Align.CENTER; textSize = text }
+            lines.forEachIndexed { i, s ->
+                p.isFakeBoldText = i == 0
+                val cut = TextUtils.ellipsize(s, p, inner - side * 0.12f, TextUtils.TruncateAt.END).toString()
+                c.drawText(cut, x, y + inner / 2 - tall + text * (1.0f + 1.2f * i), p)
+            }
+        }
+        val by = y - tall / 2
+        fill.color = 0x99000000.toInt()
+        c.drawCircle(x, by, side * 0.2f, fill)
+        val sign = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+        symbol(c, if (t.on) "⏸" else "▶", x, by, side * 0.26f, sign)
     }
 
     private fun cover(c: Canvas, b: Bitmap, x: Float, y: Float, side: Float) {

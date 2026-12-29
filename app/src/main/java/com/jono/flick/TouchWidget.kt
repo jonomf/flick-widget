@@ -90,7 +90,7 @@ class TouchWidget : AppWidgetProvider() {
             val panel = ctx.getColor(R.color.btn_bg)
             val ink = ctx.getColor(R.color.btn_text)
             val picture = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
-            Landscape(d * side / minOf(w, h), Landscape.Colors(panel, ink, ctx.getColor(R.color.accent_text)), Store.quadClear(ctx)) {
+            Landscape(d * side / minOf(w, h), Landscape.Colors(panel, ink, ctx.getColor(R.color.accent_text)), Store.quadClear(ctx), mediaTiles = true) {
                 DateFormat.format(clock, it).toString()
             }.draw(Canvas(picture), side.toFloat(), scene, System.currentTimeMillis())
             val tree = TouchTree.of(TouchDoc.ZONES.map { it to ring(ctx, it) }, if (Build.VERSION.SDK_INT < 37) TouchTree.MOST_16 else TouchTree.MOST)
@@ -111,6 +111,7 @@ class TouchWidget : AppWidgetProvider() {
         fun ring(ctx: Context, z: Zone): Slot.Folder? = when (z) {
             Zone.APPS -> Store.menu(ctx)
             Zone.FEEL -> if (Store.nowRing(ctx) == null) null else Doing.feelMenu(day = true)
+            Zone.MEDIA -> ZoneLink.wheel(ctx, z)?.let { Wheels.tileAppsFirst(it, ZoneLink.sent(ctx, z)?.tiles.orEmpty()) }
             else -> ZoneLink.wheel(ctx, z)
         }
 
@@ -175,7 +176,7 @@ class TouchPickActivity : Activity() {
                 NowLink.send(this, s.answer!!, System.currentTimeMillis())
                 Toast.makeText(this, "Feeling sent to Now", Toast.LENGTH_SHORT).show()
             }
-            Actions.run(this, s) -> {
+            Actions.run(this, s, browse = z == Zone.MEDIA) -> {
                 Store.addNode(this, s)
                 if (s is Slot.App) Store.addRecent(this, s.pkg, s.label, route.joinToString(" › "))
                 WidgetRenderer.renderAll(this)

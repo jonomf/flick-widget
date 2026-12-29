@@ -31,6 +31,10 @@ object Store {
         if (root == null) remove("wheel_" + z.id) else putString("wheel_" + z.id, toJson(root).toString())
     }.apply()
 
+    /** Whether your Media wheel has had its folders turned towards the tiles ([Wheels.towardsTiles]): once, then it's yours again. */
+    fun mediaTurned(ctx: Context): Boolean = prefs(ctx).getBoolean("media_turned", false)
+    fun setMediaTurned(ctx: Context, on: Boolean) = prefs(ctx).edit().putBoolean("media_turned", on).apply()
+
     // ---------------------------------------------------------------- backup
 
     /** Keeps the current menu aside before something replaces it whole (reset, restore). */
@@ -71,6 +75,7 @@ object Store {
         walk(root)
         val wheels = JSONObject()
         Wheels.EDITABLE.forEach { z -> wheel(ctx, z)?.let { walk(it); wheels.put(z.id, toJson(it)) } }
+        wheels.put("mediaTurned", mediaTurned(ctx))
         val people = JSONObject()
         people(ctx).forEach { (name, p) ->
             people.put(name, p)
@@ -102,6 +107,7 @@ object Store {
         }
         // Now, Momma and Media as they were; a backup from before they could be changed leaves them be.
         o.optJSONObject("wheels")?.let { w ->
+            setMediaTurned(ctx, w.optBoolean("mediaTurned")) // a backup from before the tiles has the old directions
             Wheels.EDITABLE.forEach { z -> setWheel(ctx, z, w.optJSONObject(z.id)?.let { folderFrom(it) }) }
         }
         o.optJSONObject("people")?.let { m -> m.keys().forEach { setPerson(ctx, it, m.getString(it)) } }

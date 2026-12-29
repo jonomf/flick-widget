@@ -27,6 +27,7 @@ object SceneLoader {
             media = media?.state,
             cover = media?.state?.art?.let { art(ctx, it, size / 3) },
             recent = media?.let { Zones.covers(it) }.orEmpty().take(2).mapNotNull { art(ctx, it, size / 5) },
+            tiles = media?.tiles.orEmpty().map { t -> t to t.art?.let { art(ctx, it, (size * MediaArc.SIDE).toInt()) } },
             momma = ZoneLink.sent(ctx, Zone.MOMMA)?.state,
             mommaPhoto = MOMMA_NAMES.firstNotNullOfOrNull { photo(it) },
             apps = Store.menu(ctx).slots.map { a -> a?.let { Icons.bitmap(ctx, it, (size * Landscape.APP).toInt().coerceAtLeast(1)) } },
@@ -51,7 +52,7 @@ object SceneLoader {
 
     // Covers change rarely; the spot reads them often.
     private val arts = object : LinkedHashMap<String, Bitmap>(16, 0.75f, true) {
-        override fun removeEldestEntry(e: MutableMap.MutableEntry<String, Bitmap>) = size > 8
+        override fun removeEldestEntry(e: MutableMap.MutableEntry<String, Bitmap>) = size > 12
     }
 
     private fun art(ctx: Context, uri: String, px: Int): Bitmap? =

@@ -27,6 +27,10 @@ An item with both `key` and `ring` is a list the app fills itself (recent books)
 each key's label, symbol, picture and list from the latest `options`/`ring`. So keys must stay the same over time, and
 everything in `ring` should be in it whether or not it can act right now.
 
+`"tiles": [ … ]` is only Media's: the latest of each `type` (`MUSIC`, `PODCASTS`, `BOOKS`), with `key` (picked by a tap: play or
+pause it), `pkg` (its app), `glyph`, `title` (empty: nothing yet), `line`, `art` and `on` (playing). Flick places them itself
+(`MediaArc`) and keeps the folder of that type in the same direction (`Wheels.towardsTiles`).
+
 Media's `recent:…` lists are the exception: Flick shows them as ordinary folders of apps (Music, Audiobooks, Podcasts),
 starting with the ones installed (`Wheels.MEDIA_APPS`), to fill and rearrange like any other folder.
 

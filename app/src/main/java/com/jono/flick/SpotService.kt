@@ -673,8 +673,9 @@ class SpotService : Service(), FlickView.Listener {
     override fun onLaunch(app: Slot, route: List<String>, x: Float, y: Float) {
         // Answered what you're doing: "how is it?" comes up over the app, as from the widget.
         val feelAt = layer?.takeIf { it.wantsFeel }?.ringAnchor
+        val media = layerZone == Zone.MEDIA
         closeLayer()
-        if (Actions.run(this, app)) {
+        if (Actions.run(this, app, browse = media)) {
             leavingHome()
             if (feelAt != null) runCatching { startActivity(FlickActivity.feelIntent(this, feelAt, app.label)) }
             Store.addNode(this, app)

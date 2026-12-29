@@ -118,4 +118,48 @@ class WheelsTest {
         assertNull((Wheels.withAppFolders(w, apps).slots[4] as Slot.Folder).slots[4])
         assertTrue(Wheels.withAppFolders(s.options, apps).none { it is Slot.Folder && it.live != null })
     }
+
+    // ---------------------------------------------------------------- the media tiles
+
+    private fun media(json: String) = Zones.parse(Zone.MEDIA, json)!!
+    private val old = """{"v":1,"at":1,"state":{},"ring":[{"at":0,"key":"toggle","label":"Play"},{"at":1,"key":"fwd","label":"+30"},
+        {"at":2,"key":"next","label":"Next"},{"at":3,"key":"recent:MUSIC","label":"Music"},{"at":4,"key":"recent:BOOKS","label":"Audiobooks"},
+        {"at":5,"key":"recent:PODCASTS","label":"Podcasts"},{"at":6,"key":"prev","label":"Previous"},{"at":7,"key":"back","label":"-30"}],
+        "tiles":[{"type":"MUSIC","key":"toggle:MUSIC","pkg":"m","title":"Song","on":true},{"type":"BOOKS","key":"toggle:BOOKS","pkg":"audible"},{"type":"FILM","key":"x"}]}"""
+
+    @Test fun foldersGoWhereTheirTilesAreAndNothingIsLost() {
+        val w = Wheels.towardsTiles(media(old).ring)
+        assertEquals(listOf("recent:BOOKS", "fwd", "next", "prev", "toggle", "back", "recent:MUSIC", "recent:PODCASTS"), w.slots.map { Wheels.keyOf(it) })
+        assertEquals("again changes nothing", w.slots.map { Wheels.keyOf(it) }, Wheels.towardsTiles(w).slots.map { Wheels.keyOf(it) })
+    }
+
+    @Test fun yourOwnFolderKeepsItsFirstAppStraightOn() {
+        val mine = Slot.Folder("Media").apply {
+            slots[3] = Slot.Folder("Tunes").also { f -> f.slots[3] = Slot.App("com.spotify.music", "Spotify"); f.slots[1] = Slot.App("other", "Other") }
+            slots[6] = Slot.App("tv", "TV")
+        }
+        val w = Wheels.towardsTiles(mine)
+        assertEquals("Spotify", (w.slots[6] as Slot.Folder).slots[6]!!.label)
+        assertEquals("Other", (w.slots[6] as Slot.Folder).slots[4]!!.label)
+        assertEquals("TV", w.slots[3]!!.label)
+        assertEquals("the others are put back", "recent:PODCASTS", Wheels.keyOf(w.slots[7]))
+    }
+
+    @Test fun theTilesAppIsStraightOn() {
+        val s = media(old)
+        assertEquals(listOf("MUSIC", "BOOKS"), s.tiles.map { it.type })
+        assertTrue(s.tiles[0].on)
+        val w = Wheels.withAppFolders(Wheels.towardsTiles(s.ring)) { k -> if (k == "recent:BOOKS") listOf(Slot.App("libby", "Libby"), Slot.App("audible", "Audible")) else emptyList() }
+        assertEquals("Libby", (w.slots[0] as Slot.Folder).slots[0]!!.label)
+        val f = Wheels.tileAppsFirst(w, s.tiles).slots[0] as Slot.Folder
+        assertEquals("Audible", f.slots[0]!!.label)
+        assertEquals(1, f.slots.count { it?.label == "Libby" })
+    }
+
+    @Test fun tilesStayInTheirCorner() {
+        for (t in listOf("MUSIC", "PODCASTS", "BOOKS")) {
+            val (x, y) = MediaArc.at(t)!!
+            for (cx in listOf(x, x + MediaArc.SIDE)) for (cy in listOf(y, y + MediaArc.SIDE)) assertEquals(t, Zone.MEDIA, Quad.at(cx * 1000, cy * 1000, 1000f))
+        }
+    }
 }

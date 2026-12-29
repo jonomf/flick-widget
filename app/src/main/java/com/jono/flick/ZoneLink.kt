@@ -107,7 +107,12 @@ object ZoneLink {
             options = s.options
             own = s.ring
         }
-        val layout = Store.wheel(ctx, z) ?: own
+        var layout = Store.wheel(ctx, z)
+        if (z == Zone.MEDIA && !Store.mediaTurned(ctx)) {
+            layout = layout?.let { Wheels.towardsTiles(it) }?.also { Store.setWheel(ctx, z, it) }
+            Store.setMediaTurned(ctx, true)
+        }
+        if (layout == null) layout = if (z == Zone.MEDIA) Wheels.towardsTiles(own) else own // (a Media app from before the tiles)
         return Wheels.resolve(if (z == Zone.MEDIA) Wheels.withAppFolders(layout) { mediaApps(ctx, it) } else layout, options)
     }
 
