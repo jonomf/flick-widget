@@ -166,7 +166,7 @@ class Landscape(private val density: Float, private val colors: Colors, private 
             val tall = q.b - q.t - from
             when (z) {
                 Zone.NOW -> drawNow(c, q, from, tall, s)
-                Zone.MOMMA -> drawMomma(c, q, from, tall, s)
+                Zone.MOMMA -> drawMomma(c, q, from, tall, s, at)
                 Zone.MEDIA -> drawMedia(c, q, from, tall, s)
                 else -> drawFeeling(c, q, half, hub, s, at)
             }
@@ -355,7 +355,41 @@ class Landscape(private val density: Float, private val colors: Colors, private 
 
     // ---------------------------------------------------------------- Momma
 
-    private fun drawMomma(c: Canvas, q: Corner, from: Float, tall: Float, s: Scene) {
+    private fun drawMomma(c: Canvas, q: Corner, from: Float, tall: Float, s: Scene, at: Long) {
+        momma(c, q, from, tall, s)
+        // Low over her picture, clear of the words, the middle circle and the symbol next to a photo.
+        val h = (tall * 0.26f).coerceIn(dp(13f), dp(30f))
+        s.momma?.pills.orEmpty().forEachIndexed { k, p ->
+            val inward = if (s.mommaPhoto != null) h * 0.8f + dp(2f) else tall * 0.80f + dp(4f) + h * 0.35f
+            pill(c, p, q.x(inward + h * 1.75f * k), q.y(from + h * 0.62f), h, p.done(at))
+        }
+    }
+
+    /** [p] as a capsule [h] tall around ([x], [y]). */
+    private fun pill(c: Canvas, p: Zones.Pill, x: Float, y: Float, h: Float, done: Boolean) {
+        val w = h * 0.8f // half its width
+        rim.color = if (done) Color.WHITE else 0xFF9AA0A6.toInt()
+        c.drawRoundRect(x - w, y - h / 2, x + w, y + h / 2, h / 2, h / 2, rim)
+        val e = dp(1.25f)
+        fill.color = if (done) 0xFF1FA64A.toInt() else 0xFF4A4D52.toInt()
+        c.drawRoundRect(x - w + e, y - h / 2 + e, x + w - e, y + h / 2 - e, h / 2, h / 2, fill)
+        fill.color = if (done) Color.WHITE else 0xFFA6ABB1.toInt()
+        when (p.icon) {
+            "video" -> { // a camera: its body, and the lens towards the right
+                val u = h * 0.25f
+                c.drawRoundRect(x - u * 1.65f, y - u, x + u * 0.65f, y + u, u * 0.45f, u * 0.45f, fill)
+                path.reset()
+                path.moveTo(x + u * 0.9f, y - u * 0.15f)
+                path.lineTo(x + u * 1.75f, y - u * 0.8f)
+                path.lineTo(x + u * 1.75f, y + u * 0.8f)
+                path.lineTo(x + u * 0.9f, y + u * 0.15f)
+                path.close()
+                c.drawPath(path, fill)
+            }
+        }
+    }
+
+    private fun momma(c: Canvas, q: Corner, from: Float, tall: Float, s: Scene) {
         val sign = s.momma?.glyph?.ifBlank { null } ?: "?"
         val big = tall * 0.80f
         val photo = s.mommaPhoto

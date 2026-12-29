@@ -47,7 +47,7 @@ pile of pictures with a few words (`Landscape.kt`, gathered by `SceneLoader.kt`)
   far, clockwise, the outer arc first: each stretch its activities, who was there and how it felt. Longer stretches are bigger; when
   they don't all fit, the shortest go. Its ring's centre, or a flick down, opens the day as a panel (Now draws it): notes and other days too.
 - **Media**: the cover with play or pause on it, recent covers behind it, title and line.
-- **Momma**: her symbol, title and line.
+- **Momma**: her symbol, title and line, and a camera: grey until today's FaceTime is marked, then green.
 - **Apps**: the Apps ring itself, up, right, down and left bigger.
 
 People's pictures come from the people on your wheels (same name), or Settings → People's pictures. Without one: their
