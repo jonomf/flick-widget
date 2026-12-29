@@ -102,6 +102,22 @@ object Icons {
     private fun drawLink(ctx: Context, c: Canvas, l: Slot.Link, x: Float, y: Float, size: Float, badge: Boolean) =
         drawPictured(ctx, c, l.name, l.photo, if (badge) Actions.linkPackage(ctx, l) else null, x, y, size)
 
+    /** A widget: its app's icon, with a small list on it so it isn't taken for the app. */
+    private fun drawWidget(ctx: Context, c: Canvas, w: Slot.Widget, x: Float, y: Float, size: Float, badge: Boolean) {
+        draw(ctx, c, Slot.App(w.pkg, w.label), x, y, size)
+        if (!badge) return
+        val r = size * 0.2f
+        val cx = x + size - r
+        val cy = y + size - r
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ctx.getColor(R.color.widget_bg) }
+        c.drawCircle(cx, cy, r + size * 0.03f, p)
+        p.color = ctx.getColor(R.color.btn_text)
+        for (i in -1..1) {
+            val ly = cy + i * r * 0.55f
+            c.drawRect(cx - r * 0.6f, ly - r * 0.16f, cx + r * 0.6f, ly + r * 0.16f, p)
+        }
+    }
+
     /** A picture in a circle (or initials), with the app that opens it as a small badge. */
     private fun drawPictured(
         ctx: Context, c: Canvas, name: String, photoName: String?, badgePkg: String?, x: Float, y: Float, size: Float,
@@ -200,6 +216,7 @@ object Icons {
             is Slot.Act -> drawAct(ctx, c, slot, x, y, size)
             is Slot.Contact -> drawContact(ctx, c, slot, x, y, size, badge = true)
             is Slot.Link -> drawLink(ctx, c, slot, x, y, size, badge = true)
+            is Slot.Widget -> drawWidget(ctx, c, slot, x, y, size, badge = true)
             is Slot.Folder -> {
                 // A tiny radial menu: each item in its compass spot around a centre dot,
                 // empty spots as faint dots, sub-folders as small discs.
@@ -227,6 +244,7 @@ object Icons {
                         }
                         is Slot.Contact -> drawContact(ctx, c, s, ix - mini / 2, iy - mini / 2, mini, badge = false)
                         is Slot.Link -> drawLink(ctx, c, s, ix - mini / 2, iy - mini / 2, mini, badge = false)
+                        is Slot.Widget -> drawWidget(ctx, c, s, ix - mini / 2, iy - mini / 2, mini, badge = false)
                         is Slot.Act -> drawAct(ctx, c, s, ix - mini / 2, iy - mini / 2, mini)
                         null -> {} // empty spots aren't shown in the preview
                     }

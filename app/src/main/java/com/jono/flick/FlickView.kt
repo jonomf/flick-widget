@@ -886,7 +886,7 @@ class FlickView(
                     }
                 }
             }
-            is Slot.App, is Slot.Act -> {}
+            is Slot.App, is Slot.Widget, is Slot.Act -> {}
         }
     }
 

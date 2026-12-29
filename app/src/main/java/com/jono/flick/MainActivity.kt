@@ -626,7 +626,7 @@ class MainActivity : Activity() {
                 dialog.show()
             }
         }
-        opt("Choose app, person, link or folder…") { chooseOther(f, i) }
+        opt("Choose app, person, link, widget or folder…") { chooseOther(f, i) }
         if (s !is Slot.Folder) {
             opt("Make a folder here") {
                 val nf = Slot.Folder("Folder")
@@ -666,6 +666,7 @@ class MainActivity : Activity() {
                 PickContactActivity.start(this) { p -> if (p != null) { f.slots[i] = p; save() } }
             },
             onLink = { Dialogs.link(this) { l -> f.slots[i] = l; save() } },
+            onWidget = { HostedWidgets.choose(this) { w -> f.slots[i] = w; save() } },
         ) { app -> f.slots[i] = app; save() }
     }
 
@@ -679,13 +680,14 @@ class MainActivity : Activity() {
     /** Same picker as everywhere: last 3 apps, then all apps A–Z. */
     private fun pickApp(
         onFolder: (() -> Unit)? = null, onPerson: (() -> Unit)? = null, onLink: (() -> Unit)? = null,
-        onPick: (Slot.App) -> Unit,
+        onWidget: (() -> Unit)? = null, onPick: (Slot.App) -> Unit,
     ) {
         lateinit var dialog: AlertDialog
         val newFolder: ((View) -> Unit)? = onFolder?.let { f -> { _: View -> dialog.dismiss(); f() } }
         val newPerson: ((View) -> Unit)? = onPerson?.let { f -> { _: View -> dialog.dismiss(); f() } }
         val newLink: ((View) -> Unit)? = onLink?.let { f -> { _: View -> dialog.dismiss(); f() } }
-        val picker = AppPicker(this, newFolder, newPerson, newLink) { app, _ ->
+        val newWidget: ((View) -> Unit)? = onWidget?.let { f -> { _: View -> dialog.dismiss(); f() } }
+        val picker = AppPicker(this, newFolder, newPerson, newLink, newWidget) { app, _ ->
             onPick(app)
             dialog.dismiss()
         }.apply {

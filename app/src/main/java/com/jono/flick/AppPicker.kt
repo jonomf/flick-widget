@@ -29,6 +29,8 @@ class AppPicker(
     private val onNewPerson: ((View) -> Unit)? = null,
     /** When set, a "Link" tile (a chat group, channel or page) follows; tapping it calls this. */
     private val onNewLink: ((View) -> Unit)? = null,
+    /** When set, a "Widget" tile (another app's widget, as a panel) follows; tapping it calls this. */
+    private val onNewWidget: ((View) -> Unit)? = null,
     private val onPick: (Slot.App, View) -> Unit,
 ) : LinearLayout(ctx) {
     private val d = resources.displayMetrics.density
@@ -47,6 +49,8 @@ class AppPicker(
     private var paths = menu.appPaths()
     private var recent = listOf<Slot.App>()
 
+    /** New folder, person, link, widget: a row of their own, so the recent apps keep their room. */
+    private val newRow = LinearLayout(ctx).apply { orientation = HORIZONTAL }
     private val recentRow = LinearLayout(ctx).apply { orientation = HORIZONTAL }
     private val accessHint = TextView(ctx)
     val search = EditText(ctx)
@@ -55,6 +59,7 @@ class AppPicker(
 
     init {
         orientation = VERTICAL
+        addView(newRow, LayoutParams(-1, -2))
         addView(label("RECENT"))
         addView(recentRow, LayoutParams(-1, -2))
         accessHint.apply {
@@ -97,31 +102,20 @@ class AppPicker(
     fun refresh() {
         recent = RecentApps.get(context, all)
         accessHint.visibility = if (RecentApps.hasAccess(context)) View.GONE else View.VISIBLE
+        newRow.removeAllViews()
         recentRow.removeAllViews()
-        onNewFolder?.let { make ->
+        fun tile(icon: Int, text: String, sub: String, make: (View) -> Unit) {
             val cell = makeCell(context)
-            (cell.getChildAt(0) as ImageView).setImageResource(R.drawable.ic_new_folder)
-            (cell.getChildAt(1) as TextView).text = "New folder"
-            (cell.getChildAt(2) as TextView).text = ""
+            (cell.getChildAt(0) as ImageView).setImageResource(icon)
+            (cell.getChildAt(1) as TextView).text = text
+            (cell.getChildAt(2) as TextView).text = sub
             cell.setOnClickListener { make(cell) }
-            recentRow.addView(cell, LayoutParams(0, -2, 1f))
+            newRow.addView(cell, LayoutParams(0, -2, 1f))
         }
-        onNewPerson?.let { make ->
-            val cell = makeCell(context)
-            (cell.getChildAt(0) as ImageView).setImageResource(R.drawable.ic_person_add)
-            (cell.getChildAt(1) as TextView).text = "Person"
-            (cell.getChildAt(2) as TextView).text = "call · text"
-            cell.setOnClickListener { make(cell) }
-            recentRow.addView(cell, LayoutParams(0, -2, 1f))
-        }
-        onNewLink?.let { make ->
-            val cell = makeCell(context)
-            (cell.getChildAt(0) as ImageView).setImageResource(R.drawable.ic_link_add)
-            (cell.getChildAt(1) as TextView).text = "Link"
-            (cell.getChildAt(2) as TextView).text = "group · channel"
-            cell.setOnClickListener { make(cell) }
-            recentRow.addView(cell, LayoutParams(0, -2, 1f))
-        }
+        onNewFolder?.let { tile(R.drawable.ic_new_folder, "New folder", "", it) }
+        onNewPerson?.let { tile(R.drawable.ic_person_add, "Person", "call · text", it) }
+        onNewLink?.let { tile(R.drawable.ic_link_add, "Link", "group · channel", it) }
+        onNewWidget?.let { tile(R.drawable.ic_widget_add, "Widget", "as a panel", it) }
         recent.forEach { app ->
             val cell = makeCell(context)
             bindCell(cell, app)
@@ -139,20 +133,19 @@ class AppPicker(
      */
     fun itemAt(x: Float, y: Float): Pair<Slot, View>? {
         val r = Rect()
-        val folderTile = if (onNewFolder != null) 1 else 0
-        val first = folderTile + (if (onNewPerson != null) 1 else 0) + (if (onNewLink != null) 1 else 0)
-        for (i in 0 until recentRow.childCount) {
-            val c = recentRow.getChildAt(i)
-            if (i >= first + recent.size) break
+        fun hit(row: LinearLayout, c: View): Boolean {
             c.getHitRect(r)
-            r.offset(recentRow.left, recentRow.top)
-            if (r.contains(x.toInt(), y.toInt())) {
-                return when {
-                    i < folderTile -> Slot.Folder("Folder") to c
-                    i < first -> null // person/link tiles need their pickers first; tap them
-                    else -> recent[i - first] to c
-                }
-            }
+            r.offset(row.left, row.top)
+            return r.contains(x.toInt(), y.toInt())
+        }
+        for (i in 0 until newRow.childCount) {
+            val c = newRow.getChildAt(i)
+            // The other tiles need their pickers first; tap them.
+            if (hit(newRow, c)) return if (i == 0 && onNewFolder != null) Slot.Folder("Folder") to c else null
+        }
+        for (i in recent.indices) {
+            val c = recentRow.getChildAt(i) ?: break
+            if (hit(recentRow, c)) return recent[i] to c
         }
         val pos = grid.pointToPosition((x - grid.left).toInt(), (y - grid.top).toInt())
         if (pos == GridView.INVALID_POSITION || pos >= shown.size) return null

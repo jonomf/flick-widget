@@ -74,6 +74,7 @@ class MapActivity : Activity(), FlickView.Listener {
             onNewFolder = { cell -> tapPlace(Slot.Folder("Folder"), cell) },
             onNewPerson = { cell -> PickContactActivity.start(this) { p -> if (p != null) tapPlace(p, cell) } },
             onNewLink = { cell -> Dialogs.link(this) { l -> tapPlace(l, cell) } },
+            onNewWidget = { cell -> HostedWidgets.choose(this) { w -> tapPlace(w, cell) } },
         ) { app, cell -> tapPlace(app, cell) }
             .apply { menu = this@MapActivity.menu }
         col.addView(picker, LinearLayout.LayoutParams(-1, 0, 1f))

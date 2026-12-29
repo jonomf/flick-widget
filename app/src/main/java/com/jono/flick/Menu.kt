@@ -46,7 +46,10 @@ sealed class Slot {
         }
     }
 
-
+    /** Another app's home-screen widget, opened as a panel (HostedWidgets.kt). [provider]: "package/class". */
+    class Widget(val provider: String, override val label: String) : Slot() {
+        val pkg: String get() = provider.substringBefore('/')
+    }
 
     /**
      * Something another app does when picked (a zone's ring, docs/ZONES.md): Flick sends its [key] back.
@@ -104,7 +107,7 @@ fun Slot.Folder.appPaths(): Map<String, List<List<Int>>> {
             when (s) {
                 is Slot.App -> out.getOrPut(s.pkg) { mutableListOf() } += base + i
                 is Slot.Folder -> walk(s, base + i)
-                is Slot.Contact, is Slot.Link, is Slot.Act, null -> {}
+                is Slot.Contact, is Slot.Link, is Slot.Widget, is Slot.Act, null -> {}
             }
         }
     }

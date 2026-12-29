@@ -246,7 +246,7 @@ object WidgetRenderer {
             val pi = when (s) {
                 is Slot.App -> mutable(ctx, off + 100 + i, cell(LaunchActivity.intent(ctx, s.pkg, s.label, "")))
                 is Slot.Folder -> mutable(ctx, off + 200 + i, cell(FlickActivity.intent(ctx, listOf(i))))
-                is Slot.Contact, is Slot.Link, is Slot.Act -> mutable(ctx, off + 700 + i, cell(LaunchActivity.slotIntent(ctx, s)))
+                is Slot.Contact, is Slot.Link, is Slot.Widget, is Slot.Act -> mutable(ctx, off + 700 + i, cell(LaunchActivity.slotIntent(ctx, s)))
             }
             rv.setOnClickPendingIntent(CELL[c], pi)
         }

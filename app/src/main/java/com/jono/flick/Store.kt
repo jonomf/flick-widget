@@ -117,6 +117,7 @@ object Store {
         is Slot.App -> JSONObject().put("app", s.pkg).put("label", s.label)
         is Slot.Link -> JSONObject().put("link", s.name).put("url", s.url).put("open", s.open)
             .apply { if (s.photo != null) put("photo", s.photo) }
+        is Slot.Widget -> JSONObject().put("widget", s.provider).put("label", s.label)
         is Slot.Contact -> JSONObject().put("contact", s.name).put("number", s.number).put("action", s.action)
             .apply { if (s.photo != null) put("photo", s.photo) }
         is Slot.Act -> keyJson(s.zone, s.key, s.label, s.glyph)
@@ -138,6 +139,7 @@ object Store {
             o.getString("link"), o.getString("url"), o.optString("photo").ifEmpty { null },
             o.optString("open", Slot.Link.APP).ifEmpty { Slot.Link.APP },
         )
+        o.has("widget") -> Slot.Widget(o.getString("widget"), o.optString("label", "Widget"))
         o.has("contact") -> Slot.Contact(
             o.getString("contact"), o.getString("number"), o.optString("action", Slot.Contact.CALL),
             o.optString("photo").ifEmpty { null },
@@ -390,6 +392,7 @@ object Store {
         is Slot.App -> "app:" + s.pkg
         is Slot.Contact -> "contact:" + s.number + ":" + s.action
         is Slot.Link -> "link:" + s.url
+        is Slot.Widget -> "widget:" + s.provider
         is Slot.Folder -> "folder:" + s.name
         is Slot.Act -> "act:" + s.zone.id + ":" + s.key
     }

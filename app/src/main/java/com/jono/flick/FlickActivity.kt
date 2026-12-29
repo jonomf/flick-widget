@@ -328,7 +328,24 @@ class FlickActivity : Activity(), FlickView.Listener {
                 onClose()
             }
         }
-        val picker = AppPicker(this, newFolder, newPerson, newLink) { app, _ ->
+        val newWidget = { _: View ->
+            HostedWidgets.choose(this) { w ->
+                if (editing != null) {
+                    place(path, w, panel)
+                } else {
+                    val fresh = menuNow()
+                    val folder = fresh.at(path.dropLast(1))
+                    if (folder != null && folder.slots[path.last()] == null) {
+                        folder.slots[path.last()] = w
+                        saveNow(fresh)
+                        Toast.makeText(this, "${w.label} → $where", Toast.LENGTH_SHORT).show()
+                    }
+                    // Opens right away, like an app: the first time, Android asks to allow it.
+                    onLaunch(w, fresh.names(path.dropLast(1)), card.width / 2f, card.top.toFloat())
+                }
+            }
+        }
+        val picker = AppPicker(this, newFolder, newPerson, newLink, newWidget) { app, _ ->
             if (editing != null) {
                 place(path, app, panel)
                 return@AppPicker
@@ -438,7 +455,7 @@ class FlickActivity : Activity(), FlickView.Listener {
     // While this screen is up, the touch spot steps aside (it would float over the ring).
     override fun onStart() {
         super.onStart()
-        SpotService.cover(true)
+        SpotService.cover(true, this)
     }
 
     override fun onOpenSettings() {
@@ -453,7 +470,7 @@ class FlickActivity : Activity(), FlickView.Listener {
     override fun onDestroy() {
         NowLink.onRing = null
         WidgetRenderer.setBlank(this, false)
-        SpotService.cover(false) // never leave the spot hidden
+        SpotService.cover(false, this) // never leave the spot hidden
         super.onDestroy()
     }
 
@@ -463,7 +480,7 @@ class FlickActivity : Activity(), FlickView.Listener {
     // Leaving (home button, another app on top): close, so the next widget tap starts fresh.
     override fun onStop() {
         super.onStop()
-        SpotService.cover(false)
+        SpotService.cover(false, this)
         if (!picking) WidgetRenderer.setBlank(this, false)
         if (!isFinishing && !picking && !feelPending) finish()
     }

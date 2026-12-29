@@ -12,7 +12,7 @@ import android.telephony.TelephonyManager
 import android.widget.Toast
 import java.util.Locale
 
-/** Running a menu item: open an app, or call / text / WhatsApp a person. */
+/** Running a menu item: open an app, call / text / WhatsApp a person, or show a widget. */
 object Actions {
     const val WHATSAPP = "com.whatsapp"
     const val WHATSAPP_BUSINESS = "com.whatsapp.w4b"
@@ -37,6 +37,7 @@ object Actions {
                 ?: ctx.packageManager.getLaunchIntentForPackage(item.pkg)
             is Slot.Contact -> contactIntent(ctx, item)
             is Slot.Link -> linkIntent(ctx, item)
+            is Slot.Widget -> WidgetPanelActivity.intent(ctx, item)
             is Slot.Folder, is Slot.Act -> null
         }
         if (intent == null) {

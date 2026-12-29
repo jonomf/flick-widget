@@ -217,7 +217,9 @@ class SpotService : Service(), FlickView.Listener {
         updatePad()
     }
 
-    private var covered = false
+    /** Flick's own screens that are up (one can open before the last has closed). */
+    private val covers = mutableSetOf<Any>()
+    private val covered get() = covers.isNotEmpty()
 
     private inner class SpotView(ctx: Context, val role: Role) : View(ctx) {
         val params = WindowManager.LayoutParams(
@@ -866,9 +868,9 @@ class SpotService : Service(), FlickView.Listener {
             private set
 
         /** Flick's own ring screen is showing (true) or gone (false): hide the spot meanwhile. */
-        fun cover(on: Boolean) {
+        fun cover(on: Boolean, who: Any) {
             instance?.let { s ->
-                s.covered = on
+                if (on) s.covers += who else s.covers -= who
                 s.updateSpotVisibility()
             }
         }

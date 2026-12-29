@@ -7,6 +7,9 @@
         tools:ignore="ProtectedPermissions" />
     <!-- Touch spot: Flick draws its own button on screen and keeps it ready (optional, in settings). -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- Widgets as panels: Android asks you the first time Flick shows one. -->
+    <uses-permission android:name="android.permission.BIND_APPWIDGET"
+        tools:ignore="ProtectedPermissions" />
     <!-- Now accepts doing answers only from apps holding this (signature|knownSigner, Flick pinned) -->
     <uses-permission android:name="com.jono.nowwidget.permission.DOING" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
@@ -124,6 +127,14 @@
         <!-- "Call X?" before a direct call. -->
         <activity
             android:name=".ConfirmCallActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity=""
+            android:theme="@style/Overlay" />
+
+        <!-- Another app's widget as a pop-up panel. -->
+        <activity
+            android:name=".WidgetPanelActivity"
             android:excludeFromRecents="true"
             android:exported="false"
             android:taskAffinity=""

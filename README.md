@@ -10,6 +10,13 @@ An Android home-screen widget that opens a gestural radial menu (marking menu, l
 - **Hold still** to see the ring (novice mode); hold on a folder to open it.
 - **Tap** instead of flicking to get the ring to tap on.
 
+## Widgets as panels
+
+A spot can hold any app's home-screen widget (e.g. Google Calendar's schedule): on an empty spot, tap **Widget** and pick
+it. Flicking there opens the real widget as a panel over the screen; it scrolls, updates and opens things as it does on
+the home screen. Tap outside to close. The first time, Android asks whether Flick may create widgets; tick its "always
+allow" box to be asked once. (`HostedWidgets.kt`, `WidgetPanelActivity.kt`)
+
 ## What are you doing? (with Now)
 
 With the Now app (com.jono.nowwidget) installed, Flick asks first: the first ring is Now's

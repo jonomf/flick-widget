@@ -37,7 +37,7 @@ class WheelPicker(
                 setOnClickListener { f() }
             }, LayoutParams(0, -2, 1f))
             b("New folder", onNewFolder)
-            b("App, person or link…", onMore)
+            b("App, widget or more…", onMore)
         }, LayoutParams(-1, -2))
         addView(GridView(ctx).apply {
             numColumns = GridView.AUTO_FIT
