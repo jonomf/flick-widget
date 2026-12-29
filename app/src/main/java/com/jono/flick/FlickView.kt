@@ -170,7 +170,7 @@ class FlickView(
     }
 
     /** After an app opens: whether to offer the feeling ring over it. */
-    val wantsFeel: Boolean get() = answered.let { it != null && it.pick != Doing.Pick.NOTE && it.pick != Doing.Pick.FEEL }
+    val wantsFeel: Boolean get() = answered.let { it != null && !it.pick.opens && it.pick != Doing.Pick.FEEL }
 
     /** Where the rings after the first go (view coordinates). */
     val ringAnchor: Recognizer.Pt get() = firstTouch ?: anchor
@@ -613,7 +613,7 @@ class FlickView(
         buzz(HapticFeedbackConstants.CONFIRM)
         if (!Store.practice(context)) listener.onAnswer(a, System.currentTimeMillis())
         return when (a.pick) {
-            Doing.Pick.NOTE, Doing.Pick.FEEL -> {
+            Doing.Pick.NOTE, Doing.Pick.EVENT, Doing.Pick.FEEL -> {
                 listener.onClose()
                 false
             }

@@ -45,8 +45,23 @@ object NowLink {
      * "Add a note": not a broadcast (a receiver can't open a screen). While Flick is in front, open
      * Now's note entry directly. Not there, or not the genuine Now: nothing happens.
      */
-    fun openNote(ctx: Context, at: Long) {
-        val i = Intent(Doing.ACTION_NOTE).setPackage(Doing.NOW_PKG).putExtra("at", at)
+    fun openNote(ctx: Context, at: Long) = openBox(ctx, Doing.ACTION_NOTE, at)
+
+    /** "Something happened": Now's event box, the same way. What's on goes on. */
+    fun openEvent(ctx: Context, at: Long) = openBox(ctx, Doing.ACTION_EVENT, at)
+
+    /** The box [a] stands for, if it's one of those ([Doing.Pick.opens]). False: it's an answer to send. */
+    fun open(ctx: Context, a: Doing.Answer, at: Long): Boolean {
+        when (a.pick) {
+            Doing.Pick.NOTE -> openNote(ctx, at)
+            Doing.Pick.EVENT -> openEvent(ctx, at)
+            else -> return false
+        }
+        return true
+    }
+
+    private fun openBox(ctx: Context, action: String, at: Long) {
+        val i = Intent(action).setPackage(Doing.NOW_PKG).putExtra("at", at)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         if (ctx.packageManager.resolveActivity(i, 0) == null || !nowOk(ctx)) return
         runCatching { ctx.startActivity(i) }

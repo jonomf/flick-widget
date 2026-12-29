@@ -52,8 +52,7 @@ object ZoneLink {
             val at = System.currentTimeMillis()
             when {
                 answer == null -> android.widget.Toast.makeText(ctx, "Nothing planned right now", android.widget.Toast.LENGTH_SHORT).show()
-                answer.pick == Doing.Pick.NOTE -> NowLink.openNote(ctx, at)
-                else -> NowLink.send(ctx, answer, at)
+                !NowLink.open(ctx, answer, at) -> NowLink.send(ctx, answer, at)
             }
             return true
         }

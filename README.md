@@ -20,7 +20,7 @@ allow" box to be asked once. (`HostedWidgets.kt`, `WidgetPanelActivity.kt`)
 ## What are you doing? (with Now)
 
 With the Now app (com.jono.nowwidget) installed, Flick asks first: the first ring is Now's
-"what are you doing?" (Up = the planned step, then Now's groups, Nothing right now, Add a note),
+"what are you doing?" (Up = the planned step, then Now's groups, Nothing right now, Add a note, and Something happened when there's a direction free),
 then your apps, then an optional ring of five faces that closes by itself. One zigzag can
 answer and open an app; every ring after the first opens where your first touch began. Tap
 the centre of the first ring to skip to the apps. Without Now (or with the setting "Always

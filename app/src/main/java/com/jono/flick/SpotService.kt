@@ -687,7 +687,7 @@ class SpotService : Service(), FlickView.Listener {
 
     /** Sends an answer (or a feeling) to Now. */
     override fun onAnswer(a: Doing.Answer, at: Long) {
-        if (a.pick == Doing.Pick.NOTE) NowLink.openNote(this, at) else NowLink.send(this, a, at)
+        if (!NowLink.open(this, a, at)) NowLink.send(this, a, at)
     }
 
     override fun onOpenSettings() {

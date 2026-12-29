@@ -17,6 +17,8 @@ object Doing {
     const val ACTION_RING_REQUEST = "com.jono.nowwidget.action.RING_REQUEST"
     /** Flick → Now: open the note entry (an activity, started while Flick is in front). */
     const val ACTION_NOTE = "com.jono.nowwidget.action.NOTE"
+    /** Flick → Now: open the event box, for something that just happened (an activity too). */
+    const val ACTION_EVENT = "com.jono.nowwidget.action.EVENT"
     /** Flick → Now: open the full panel (an activity too). */
     const val ACTION_PANEL = "com.jono.nowwidget.action.PANEL"
     /** Flick → Now: the answer. */
@@ -28,7 +30,12 @@ object Doing {
     /** SHA-256 of Now's signing certificate (from the Now repo's committed keystore/now.jks). */
     const val NOW_CERT_SHA256 = "4C87AE7C4427F5906EAC2B5C025C9F704CBA56BB0FBBE02E98817912DC2590B8"
 
-    enum class Pick { UP, ACT, NOTHING, NOTE, FEEL }
+    enum class Pick {
+        UP, ACT, NOTHING, NOTE, EVENT, FEEL;
+
+        /** Opens a box of Now's, rather than telling it something: no apps come after. */
+        val opens: Boolean get() = this == NOTE || this == EVENT
+    }
 
     class Answer(
         val pick: Pick,
@@ -64,9 +71,19 @@ object Doing {
         val idle: Long? = null,
         /** Today so far, oldest first. */
         val day: List<Stretch> = emptyList(),
+        /** Today's one-off events, oldest first. */
+        val events: List<Event> = emptyList(),
+        /** This Now knows events (it sends them, even when there are none). */
+        val takesEvents: Boolean = false,
     )
+    /** Something that happened at [at] while what was on went on ("messaged Ted"). [act]: null when it's only words. */
+    class Event(val at: Long, val act: Thing?, val with: List<Thing>, val note: String?)
     /** Part of the day: what, who, and how it felt. [to]: null while it's going on. */
-    class Stretch(val at: Long, val to: Long?, val acts: List<Thing>, val with: List<Thing>, val face: Int? = null, val feel: String = "")
+    class Stretch(
+        val at: Long, val to: Long?, val acts: List<Thing>, val with: List<Thing>, val face: Int? = null, val feel: String = "",
+        /** Not a stretch at all but a one-off [Event], made to stand in the same row; [note]: it has words. */
+        val event: Boolean = false, val note: Boolean = false,
+    )
     /** [face]: 1 (frown) to 5 (smile). */
     class Mood(val face: Int, val name: String, val at: Long, val emoji: String = "", val tags: List<Thing> = emptyList())
 
@@ -109,7 +126,8 @@ object Doing {
             val mood = o.optJSONObject("mood")?.let { m ->
                 m.optInt("face").takeIf { it in 1..5 }?.let { Mood(it, m.optString("name"), m.optLong("at"), m.optString("emoji"), things(m, "tags")) }
             }
-            Ring(o.optLong("at"), on, up, o.optBoolean("lock", false), groups, spare, mood, o.optLong("idle").takeIf { it > 0 }, day(o.optJSONArray("day")))
+            Ring(o.optLong("at"), on, up, o.optBoolean("lock", false), groups, spare, mood, o.optLong("idle").takeIf { it > 0 }, day(o.optJSONArray("day")),
+                events(o.optJSONArray("events")), o.has("events"))
         }.getOrNull()
     }
 
@@ -120,6 +138,9 @@ object Doing {
             m?.optInt("face")?.takeIf { it in 1..5 }, m?.optString("emoji").orEmpty(),
         )
     }.filter { it.acts.isNotEmpty() }
+    private fun events(a: JSONArray?): List<Event> = a?.objects().orEmpty().map { e ->
+        Event(e.optLong("at"), thing(e.optJSONObject("act")), things(e, "with"), e.optStr("note"))
+    }.filter { it.act != null || it.with.isNotEmpty() || it.note != null }
     private fun thing(o: JSONObject?): Thing? =
         o?.let { Thing(it.optString("name"), it.optString("emoji")) }?.takeIf { it.name.isNotBlank() || it.emoji.isNotBlank() }
     private fun things(o: JSONObject, k: String): List<Thing> = o.optJSONArray(k)?.objects().orEmpty().mapNotNull { thing(it) }
@@ -145,6 +166,9 @@ object Doing {
     const val GLYPH_DONE = "✓"
     const val GLYPH_NOTHING = "○"
     const val GLYPH_NOTE = "✎"
+    const val GLYPH_EVENT = "✦"
+    /** A Now with room to spare (fewer than five groups) has "Something happened" here. */
+    const val EVENT_SLOT = 5
     /** Faces are drawn, not typed: glyph "face:N". */
     fun faceGlyph(n: Int) = "face:$n"
     fun faceOf(glyph: String?): Int? =
@@ -175,7 +199,7 @@ object Doing {
     fun menu(ring: Ring, apps: Slot.Folder, overLock: Boolean = false, wheel: Slot.Folder? = null): Slot.Folder {
         val root = Slot.Folder("Doing")
         fun answer(name: String, a: Answer, glyph: String) =
-            Slot.Folder(name, if (a.pick == Pick.NOTE) MutableList(Slot.SLOTS) { null } else apps.slots, a, glyph)
+            Slot.Folder(name, if (a.pick.opens) MutableList(Slot.SLOTS) { null } else apps.slots, a, glyph)
         if (wheel != null) {
             // Your own Now wheel (Wheels.kt): the same places, each answer leading on into the apps.
             fun walk(f: Slot.Folder, into: Slot.Folder): Slot.Folder {
@@ -223,6 +247,7 @@ object Doing {
                 else -> answer("Add a note", Answer(Pick.NOTE), GLYPH_NOTE)
             }
         }
+        if (ring.takesEvents && root.slots[EVENT_SLOT] == null) root.slots[EVENT_SLOT] = answer("Something happened", Answer(Pick.EVENT), GLYPH_EVENT)
         return root
     }
 
@@ -270,7 +295,7 @@ object Doing {
                 a.tap?.let { m["tap"] = it }
             }
             Pick.FEEL -> a.feel?.let { m["feel"] = it }
-            Pick.NOTHING, Pick.NOTE -> {}
+            Pick.NOTHING, Pick.NOTE, Pick.EVENT -> {}
         }
         m["at"] = at
         return m
