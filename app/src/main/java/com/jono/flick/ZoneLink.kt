@@ -16,8 +16,10 @@ import android.os.Build
 object ZoneLink {
     private fun bytes(hex: String) = ByteArray(hex.length / 2) { hex.substring(it * 2, it * 2 + 2).toInt(16).toByte() }
 
-    fun genuine(ctx: Context, p: Zones.Provider): Boolean = runCatching {
-        ctx.packageManager.hasSigningCertificate(p.pkg, bytes(p.cert), PackageManager.CERT_INPUT_SHA256)
+    fun genuine(ctx: Context, p: Zones.Provider): Boolean = genuine(ctx, p.pkg, p.cert)
+
+    fun genuine(ctx: Context, pkg: String, cert: String): Boolean = runCatching {
+        ctx.packageManager.hasSigningCertificate(pkg, bytes(cert), PackageManager.CERT_INPUT_SHA256)
     }.getOrDefault(false)
 
     /** Asks the zone's app how it stands now. */

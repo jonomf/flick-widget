@@ -23,7 +23,34 @@ class LandscapeTest {
         assertNull(on.context)
         assertEquals("🙂", r.mood!!.emoji)
         assertEquals(listOf("🌊"), r.mood!!.tags.map { it.emoji })
-        assertEquals(listOf("Chores + Family", "42m · 🏠 Home", "▸ at 6:05 · Pack bags"), Say.now(r, 43 * 60_000L))
+        assertEquals(listOf("Chores + Family", "42m", "▸ at 6:05 · Pack bags"), Say.now(r, 43 * 60_000L))
+    }
+
+    @Test fun aloneAndTheLastPlaceAreOnlyWhatNowSays() {
+        val said = Doing.parse("""{"v":1,"at":1,"on":{"act":3,"name":"Read","with":[],"alone":true},"lastPlace":{"name":"Library","emoji":""}}""")!!
+        assertTrue(said.on!!.alone)
+        assertEquals("Library", said.lastPlace!!.name)
+        val r = Doing.parse(json)!!
+        assertTrue(!r.on!!.alone && r.lastPlace == null)
+    }
+
+    @Test fun placesGetTheirIconFromTheirName() {
+        fun k(s: String) = Places.kind(s)
+        assertEquals(Places.Kind.HOME, k("Home"))
+        assertEquals(Places.Kind.HOUSE, k("Ana's House"))
+        assertEquals(Places.Kind.HOUSE, k("Ben’s place"))
+        assertEquals(Places.Kind.HOUSE, k("Ana's home"))
+        assertEquals(Places.Kind.CAFE, k("Corner Coffee Shop"))
+        assertEquals(Places.Kind.WORK, k("Office"))
+        assertEquals(Places.Kind.CARE, k("St. Mary Hospital"))
+        assertEquals(Places.Kind.PIN, k("Springfield"))
+        assertEquals(Places.Kind.PIN, k("Parkside")) // whole words only
+        assertEquals(Places.Kind.PIN, k(""))
+        assertEquals("Ana's", Places.short("Ana's House"))
+        assertEquals("Office", Places.short("Office"))
+        assertEquals("A", Places.letter("Ana's House"))
+        assertEquals("S", Places.letter("Springfield"))
+        assertNull(Places.letter("Home"))
     }
 
     @Test fun anOlderNowStillWorks() {

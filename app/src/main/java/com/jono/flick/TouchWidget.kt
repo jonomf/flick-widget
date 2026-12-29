@@ -27,6 +27,7 @@ class TouchWidget : AppWidgetProvider() {
     override fun onUpdate(ctx: Context, mgr: AppWidgetManager, ids: IntArray) {
         ids.forEach { shown.remove(it) } // after a restart or an update the home screen may have nothing
         ZoneLink.requestAll(ctx)
+        HabitLink.requestAll(ctx)
         renderAll(ctx)
     }
 
@@ -67,11 +68,12 @@ class TouchWidget : AppWidgetProvider() {
                 val opts = mgr.getAppWidgetOptions(id)
                 val w = (opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 320).coerceAtLeast(100) * d).toInt()
                 val h = (opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 320).coerceAtLeast(100) * d).toInt()
-                val side = minOf(w, h, MAX_PX)
+                val habits = HabitLink.all(app)
+                val side = minOf(side(w, h, bar(w, h, d, habits)), MAX_PX)
                 SceneLoader.load(app, side) { scene ->
                     if (turn != latest.get()) return@load // several apps answer at once: only the last is drawn
                     val views = runCatching {
-                        val doc = document(app, w, h, side, scene)
+                        val doc = document(app, w, h, side, scene, habits)
                         if (shown.put(id, doc.contentHashCode()) == doc.contentHashCode()) return@load
                         fromDocument(doc).apply { setOnClickPendingIntent(TouchDoc.PICKED, picked(app)) }
                     }.getOrElse { Log.w("Flick", "first-touch widget", it); fallback(app) }
@@ -83,28 +85,61 @@ class TouchWidget : AppWidgetProvider() {
             }
         }
 
-        /** [side]: how big the picture is drawn, at most the widget's shorter side. */
-        fun document(ctx: Context, w: Int, h: Int, side: Int, scene: Scene): ByteArray {
+        /** The habit bar's height with the gap under it, in pixels; 0 without one. */
+        fun bar(w: Int, h: Int, d: Float, habits: List<Habit>): Int =
+            if (habits.isEmpty()) 0 else (Habits.height(w / d, h / d) * d).toInt()
+
+        /** The zones' square: what the bar leaves. */
+        fun side(w: Int, h: Int, bar: Int): Int = minOf(w, h - bar)
+
+        /**
+         * [side]: how big the picture is drawn, at most the zones' own size. [buttons]: on the zones, besides the
+         * habit bar's own.
+         */
+        fun document(
+            ctx: Context, w: Int, h: Int, side: Int, scene: Scene,
+            habits: List<Habit> = emptyList(), buttons: List<TouchDoc.Tap> = tileTaps(scene.tiles.map { it.first }),
+        ): ByteArray {
             val d = ctx.resources.displayMetrics.density
+            val bar = bar(w, h, d, habits)
+            val box = side(w, h, bar)
             val clock = if (DateFormat.is24HourFormat(ctx)) "H:mm" else "h:mm"
             val panel = ctx.getColor(R.color.btn_bg)
             val ink = ctx.getColor(R.color.btn_text)
             val picture = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
-            Landscape(d * side / minOf(w, h), Landscape.Colors(panel, ink, ctx.getColor(R.color.accent_text)), Store.quadClear(ctx), mediaTiles = true) {
+            Landscape(d * side / box, Landscape.Colors(panel, ink, ctx.getColor(R.color.accent_text)), Store.quadClear(ctx), mediaTiles = true) {
                 DateFormat.format(clock, it).toString()
             }.draw(Canvas(picture), side.toFloat(), scene, System.currentTimeMillis())
             val tree = TouchTree.of(TouchDoc.ZONES.map { it to ring(ctx, it) }, if (Build.VERSION.SDK_INT < 37) TouchTree.MOST_16 else TouchTree.MOST)
             val items = tree.nodes.flatMap { it.folder?.slots.orEmpty().filterNotNull() }
-            val tiles = RingArt.tiles(ctx, items, side * TouchDoc.RING, MOST_BYTES - 4L * side * side)
+            val tiles = RingArt.tiles(ctx, items, side * TouchDoc.RING, MOST_BYTES - 4L * side * side - 4L * w * bar)
             var tile = 0
             val nodes = tree.nodes.map { n ->
                 TouchDoc.Node(
                     n.zone, n.path, List(Slot.SLOTS) { i -> if (n.folder?.slots?.get(i) == null) 0 else ++tile },
-                    RingArt.names(n, d, minOf(w, h) * TouchDoc.RING), n.into.toList(),
+                    RingArt.names(n, d, box * TouchDoc.RING), n.into.toList(),
                 )
             }
             val lit = ctx.getColor(R.color.accent_text) and 0xFFFFFF or 0x66000000
-            return TouchDoc.build(w, h, d, RingArt.png(picture), tiles, nodes, TouchDoc.Colors(ctx.getColor(R.color.widget_bg), ink, lit))
+            val strip = if (bar == 0) null else {
+                val tall = bar - (Habits.GAP * d).toInt()
+                val art = HabitBar.draw(w, tall, d, habits, panel, ink, Store.quadClear(ctx)) { pkg ->
+                    runCatching { Icons.bitmap(ctx, Slot.App(pkg, ""), tall) }.getOrNull()
+                }
+                TouchDoc.Bar(bar, RingArt.png(art).also { art.recycle() })
+            }
+            val taps = buttons + if (bar == 0) emptyList() else habits.mapIndexed { k, s ->
+                TouchDoc.Tap(s.tap, true, k / habits.size.toFloat(), 0f, (k + 1) / habits.size.toFloat(), 1f)
+            }
+            return TouchDoc.build(w, h, d, RingArt.png(picture), tiles, nodes, TouchDoc.Colors(ctx.getColor(R.color.widget_bg), ink, lit), strip, taps)
+        }
+
+        /** Before a media tile's type, in its [TouchDoc.Tap]'s id. */
+        const val TILE_TAP = "media/"
+
+        /** Media's tiles as buttons, right where [Landscape] draws them. */
+        fun tileTaps(tiles: List<Zones.Tile>): List<TouchDoc.Tap> = tiles.mapNotNull { t ->
+            MediaArc.at(t.type)?.let { (x, y) -> TouchDoc.Tap(TILE_TAP + t.type, false, x, y, x + MediaArc.SIDE, y + MediaArc.SIDE) }
         }
 
         /** The ring [z] has now; null when its app was never heard from. */
@@ -148,10 +183,26 @@ class TouchWidget : AppWidgetProvider() {
 class TouchPickActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        TouchDoc.parse(intent.extras?.get(TouchWidget.METADATA)?.toString())?.let { p -> runCatching { act(p) } }
+        val key = intent.extras?.get(TouchWidget.METADATA)?.toString()
+        TouchDoc.parse(key)?.let { p -> runCatching { act(p) } }
+        TouchDoc.parseTap(key)?.let { id -> runCatching { tap(id) } }
         finish()
         @Suppress("DEPRECATION")
         overridePendingTransition(0, 0)
+    }
+
+    /** One of the widget's own buttons ([TouchDoc.Tap]). */
+    private fun tap(id: String) {
+        if (Store.practice(this)) {
+            Toast.makeText(this, "Practice: ${HabitLink.all(this).firstOrNull { it.tap == id }?.label ?: id}", Toast.LENGTH_SHORT).show()
+        } else if (id.startsWith(TouchWidget.TILE_TAP)) {
+            val t = ZoneLink.sent(this, Zone.MEDIA)?.tiles?.firstOrNull { TouchWidget.TILE_TAP + it.type == id }
+            if (t == null || !ZoneLink.pick(this, Slot.Act(Zone.MEDIA, t.key, t.title, t.glyph))) {
+                Toast.makeText(this, "Couldn't reach the Media app", Toast.LENGTH_LONG).show()
+            }
+        } else if (id.startsWith(Habit.TAP) && !HabitLink.open(this, id)) {
+            Toast.makeText(this, "Couldn't open it. Is its app up to date?", Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun act(p: TouchDoc.Picked) {
@@ -187,10 +238,11 @@ class TouchPickActivity : Activity() {
     /** Opens the ring over its zone: the home screen says where the whole widget is. */
     private fun open(i: Intent, z: Zone) {
         i.sourceBounds = intent.sourceBounds?.let { b ->
-            val half = minOf(b.width(), b.height()) / 2
+            val bar = TouchWidget.bar(b.width(), b.height(), resources.displayMetrics.density, HabitLink.all(this))
+            val half = TouchWidget.side(b.width(), b.height(), bar) / 2
             val k = Quad.ZONES.indexOf(z)
             val x = b.centerX() + if (k < 0) 0 else if (k % 2 == 0) -half / 2 else half / 2
-            val y = b.centerY() + if (k < 0) 0 else if (k < 2) -half / 2 else half / 2
+            val y = b.centerY() + bar / 2 + if (k < 0) 0 else if (k < 2) -half / 2 else half / 2
             Rect(x - half / 4, y - half / 4, x + half / 4, y + half / 4)
         }
         startActivity(i)

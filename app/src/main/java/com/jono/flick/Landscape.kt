@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.DashPathEffect
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
@@ -55,7 +56,7 @@ object Say {
 
     /**
      * The Now zone's lines, the most telling first: what (your own words, else "Chores + Family"),
-     * how long and where, then the planned step.
+     * how long (and the trip or event it's part of), then the planned step. Where is a pill of its own.
      */
     fun now(r: Doing.Ring?, at: Long): List<String> {
         if (r == null) return listOf("Now isn't connected")
@@ -66,7 +67,7 @@ object Say {
             r.idle?.let { out += ago(at - it) }
         } else {
             out += on.title?.takeIf { it.isNotBlank() } ?: (listOf(on.name) + on.also.map { it.name }).joinToString(" + ")
-            listOfNotNull(on.since.takeIf { it > 0 }?.let { ago(at - it) }, on.place?.label, on.context?.label)
+            listOfNotNull(on.since.takeIf { it > 0 }?.let { ago(at - it) }, on.context?.label)
                 .takeIf { it.isNotEmpty() }?.let { out += it.joinToString(" · ") }
         }
         // While you're doing the step, its title is already what's on: only its time is news.
@@ -120,6 +121,14 @@ class Landscape(
     private val picture = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val rim = Paint(Paint.ANTI_ALIAS_FLAG).apply { setShadowLayer(dp(2f), 0f, dp(1f), 0x66000000) }
     private val path = Path()
+    private val places = PlaceArt()
+    private val pillWords = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; isFakeBoldText = true }
+    private val cross = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
+    private val dashed = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = dp(1.5f)
+        color = 0xB3FFFFFF.toInt()
+    }
 
     /** One corner's room: [l].. are its edges, outer ones on the [left] and [top] sides or opposite. */
     private inner class Corner(size: Float, val left: Boolean, val top: Boolean) {
@@ -218,10 +227,10 @@ class Landscape(
         return total + pad
     }
 
-    /** [s] cut to [room] wide, as [words] is set now. */
-    private fun fit(s: String, room: Float): String {
-        if (words.measureText(s) <= room) return s
-        var n = words.breakText(s, true, (room - words.measureText("…")).coerceAtLeast(0f), null)
+    /** [s] cut to [room] wide, as [p] is set now. */
+    private fun fit(s: String, room: Float, p: Paint = words): String {
+        if (p.measureText(s) <= room) return s
+        var n = p.breakText(s, true, (room - p.measureText("…")).coerceAtLeast(0f), null)
         if (n > 0 && Character.isHighSurrogate(s[n - 1])) n-- // never half an emoji
         return s.take(n).trimEnd() + "…"
     }
@@ -253,14 +262,16 @@ class Landscape(
 
     // ---------------------------------------------------------------- Now: what, who, where
 
+    /**
+     * What's on, big, with the others behind it; across its foot a row that's always there: who's with you
+     * from the outer edge (or that you're alone, or that it wasn't said), and where you are next to them.
+     */
     private fun drawNow(c: Canvas, q: Corner, from: Float, tall: Float, s: Scene) {
         val on = s.now?.on
         val symbols = if (s.now == null) listOf("?") else on?.let { Say.emoji(it) } ?: listOf(Doing.GLYPH_NOTHING)
-        val with = on?.with.orEmpty()
-        // The main activity big, the others behind it, further in; people across the front of them.
-        val face = tall * 0.40f
-        val big = if (with.isEmpty()) tall * 0.74f else tall * 0.68f
-        val mid = from + tall * (if (with.isEmpty()) 0.46f else 0.62f)
+        val row = s.now != null
+        val big = tall * (if (row) 0.66f else 0.74f)
+        val mid = from + tall * (if (row) 0.65f else 0.46f)
         val step = big * 0.50f
         val rest = symbols.drop(1).take(2)
         val inner = big / 2 + dp(4f)
@@ -268,17 +279,94 @@ class Landscape(
             symbol(c, rest[k], q.x(inner + step * (k + 1)), q.y(mid + big * 0.10f * (k + 1)), big * (0.80f - 0.12f * k))
         }
         symbol(c, symbols[0], q.x(inner), q.y(mid), big)
-        if (with.isEmpty()) return
-        val lap = face * 0.74f
-        val room = q.r - q.l - face - dp(4f)
-        val fits = (room / lap).toInt() + 1
-        val shown = if (with.size <= fits) with else with.take(fits - 1)
+        if (!row) return
+
+        val face = tall * 0.40f
         val y = q.y(from + face / 2)
+        val edge = dp(2f)
+        val gap = dp(3f)
+        val wide = q.r - q.l - edge
+        val high = face * 0.80f
+        val place = on?.place ?: s.now?.lastPlace
+        val asks = pillWidth(place, high)
+        val with = on?.with.orEmpty()
+        val lap = face * 0.74f
+        // Everyone comes before the place's name, but its icon always has room.
+        val fits = (((wide - high - gap - face) / lap).toInt() + 1).coerceAtLeast(2)
+        val shown = if (with.size <= fits) with else with.take(fits - 1)
+        val spots = maxOf(1, if (shown.size < with.size) shown.size + 1 else shown.size)
+        if (with.isEmpty()) nobody(c, q.x(edge + face / 2), y, face / 2, on?.alone == true)
         // The first person on the outside, on top of the next.
-        if (shown.size < with.size) more(c, q.x(face / 2 + dp(2f) + lap * shown.size), y, face / 2, with.size - shown.size)
+        if (shown.size < with.size) more(c, q.x(edge + face / 2 + lap * shown.size), y, face / 2, with.size - shown.size)
         for (k in shown.indices.reversed()) {
-            avatar(c, shown[k], s.photos[People.key(shown[k].name)], q.x(face / 2 + dp(2f) + lap * k), y, face / 2)
+            avatar(c, shown[k], s.photos[People.key(shown[k].name)], q.x(edge + face / 2 + lap * k), y, face / 2)
         }
+        val used = edge + face + lap * (spots - 1) + gap
+        placePill(c, place, on?.place != null, q.x(used), y, min(asks, q.r - q.l - used), high, q.left)
+    }
+
+    /** No one with you: ✕ when you said so, a faint "?" when it wasn't said. */
+    private fun nobody(c: Canvas, x: Float, y: Float, r: Float, said: Boolean) {
+        if (!said) return unsaid(c, x - r, y - r, x + r, y + r)
+        rim.color = Color.WHITE
+        c.drawCircle(x, y, r, rim)
+        fill.color = NOBODY
+        c.drawCircle(x, y, r - dp(1.5f), fill)
+        val h = r * 0.34f
+        cross.strokeWidth = r * 0.18f
+        c.drawLine(x - h, y - h, x + h, y + h, cross)
+        c.drawLine(x - h, y + h, x + h, y - h, cross)
+    }
+
+    /** A dashed, empty pill with "?": Now has no answer for this. */
+    private fun unsaid(c: Canvas, l: Float, t: Float, r: Float, b: Float) {
+        val h = b - t
+        fill.color = 0x59000000
+        c.drawRoundRect(l, t, r, b, h / 2, h / 2, fill)
+        dashed.pathEffect = DashPathEffect(floatArrayOf(h * 0.16f, h * 0.12f), 0f)
+        val e = dp(0.75f)
+        c.drawRoundRect(l + e, t + e, r - e, b - e, h / 2, h / 2, dashed)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xCCFFFFFF.toInt(); textAlign = Paint.Align.CENTER; isFakeBoldText = true }
+        symbol(c, "?", (l + r) / 2, (t + b) / 2, h * 0.5f, p)
+    }
+
+    /** How wide the pill for [p] would like to be, [high] tall: its icon, and its name if there is one. */
+    private fun pillWidth(p: Doing.Thing?, high: Float): Float {
+        if (p == null || p.name.isBlank()) return high
+        pillWords.textSize = high * 0.46f
+        return high * 1.38f + pillWords.measureText(Places.short(p.name)) + dp(1f)
+    }
+
+    /** Where you are: an icon and its name. [now]: said for what's on; else only the last place said, fainter. */
+    private fun placePill(c: Canvas, p: Doing.Thing?, now: Boolean, outer: Float, y: Float, wide: Float, high: Float, left: Boolean) {
+        val named = p != null && p.name.isNotBlank()
+        // Not even a few letters of room: the icon alone.
+        val w = if (named && wide >= high * 2.1f) wide else high
+        val l = if (left) outer else outer - w
+        val r = l + w
+        val t = y - high / 2
+        val b = y + high / 2
+        if (p == null) return unsaid(c, l, t, r, b)
+        if (!now) c.saveLayerAlpha(l - dp(3f), t - dp(3f), r + dp(3f), b + dp(3f), 150)
+        rim.color = Color.WHITE
+        c.drawRoundRect(l, t, r, b, high / 2, high / 2, rim)
+        val color = People.color(p.name)
+        val e = dp(1.5f)
+        fill.color = color
+        c.drawRoundRect(l + e, t + e, r - e, b - e, high / 2, high / 2, fill)
+        val x = l + high / 2
+        if (p.emoji.isNotBlank()) {
+            val own = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = Color.WHITE; textAlign = Paint.Align.CENTER }
+            symbol(c, p.emoji, x, y, high * 0.60f, own)
+        } else {
+            places.draw(c, p.name, x, y, high * 0.62f, Color.WHITE, color)
+        }
+        if (w > high) {
+            pillWords.textSize = high * 0.46f
+            val from = l + high * 0.96f
+            c.drawText(fit(Places.short(p.name), r - high * 0.34f - from, pillWords), from, y - (pillWords.ascent() + pillWords.descent()) / 2, pillWords)
+        }
+        if (!now) c.restore()
     }
 
     /** A person: their picture in a circle with a white rim, or their emoji or initials on a colour. */
@@ -621,6 +709,7 @@ class Landscape(
     }
 
     companion object {
+        private const val NOBODY = 0xFF5F6368.toInt()
         private const val STALE_MS = 6 * 3600_000L
         private const val HALF_PI = (Math.PI / 2).toFloat()
         /** How big an app in the middle is, as a part of the spot's size. */
