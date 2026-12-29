@@ -68,7 +68,7 @@ class LandscapeTest {
     @Test fun eventsStandWhereTheyHappened() {
         val r = Doing.parse("""{"v":1,"at":1,"on":null,"day":[{"at":0,"to":600000,"acts":[{"name":"Eat","emoji":""}],"with":[]},
             {"at":600000,"to":null,"acts":[{"name":"Chores","emoji":"🧹"}],"with":[]}],
-            "events":[{"at":700000,"act":{"name":"Phone","emoji":"📱"},"with":[{"name":"Ted","emoji":""}],"note":"her new number"},
+            "events":[{"at":700000,"act":{"name":"Phone","emoji":"📱"},"with":[{"name":"Sam","emoji":""}],"note":"her new number"},
             {"at":800000,"act":null,"with":[],"note":"x"},{"at":900000,"act":null,"with":[],"note":null}]}""")!!
         assertTrue(r.takesEvents)
         assertEquals("one that says nothing isn't there", 2, r.events.size)
@@ -78,7 +78,7 @@ class LandscapeTest {
         assertEquals("what's going on stays", listOf("🧹", "✎"), names(2))
         assertEquals(listOf("✎"), names(1))
         val phone = Day.fit(r.day, 9, 1_000_000L, r.events)[2]
-        assertTrue(phone.event && phone.note && phone.with[0].name == "Ted")
+        assertTrue(phone.event && phone.note && phone.with[0].name == "Sam")
         assertTrue(!Doing.parse("""{"v":1,"at":1}""")!!.takesEvents)
     }
 
