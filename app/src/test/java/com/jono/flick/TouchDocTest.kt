@@ -49,6 +49,12 @@ class TouchDocTest {
         assertEquals(0, t.nodes[4].into[4])
     }
 
+    @Test fun buttonsComeBackAsSent() {
+        assertEquals("habit/com.x/es", TouchDoc.parseTap("tap:habit/com.x/es:8"))
+        listOf(null, "", "tap::8", "tap:a:3", "tap:a:-", "now:1:8").forEach { assertNull(it, TouchDoc.parseTap(it)) }
+        assertNull(TouchDoc.parse("tap:a:8"))
+    }
+
     @Test fun builds() {
         val png = TouchDoc.Png(1, 1, ByteArray(10))
         val nodes = TouchDoc.ZONES.map { TouchDoc.Node(it, emptyList(), List(8) { 0 }, List(9) { "x" }, List(8) { 0 }) }

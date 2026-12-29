@@ -47,7 +47,7 @@ pile of pictures with a few words (`Landscape.kt`, gathered by `SceneLoader.kt`)
   far, clockwise, the outer arc first: each stretch its activities, who was there and how it felt. Longer stretches are bigger; when
   they don't all fit, the shortest go. Its ring's centre, or a flick down, opens the day as a panel (Now draws it): notes and other days too.
 - **Media**: the cover with play or pause on it, recent covers behind it, title and line.
-- **Momma**: her symbol, title and line.
+- **Momma**: her symbol, title and line, and a camera: grey until today's FaceTime is marked, then green.
 - **Apps**: the Apps ring itself, up, right, down and left bigger.
 
 People's pictures come from the people on your wheels (same name), or Settings → People's pictures. Without one: their
@@ -71,6 +71,9 @@ pointed at, as on the touch spot (`TouchTree.kt` numbers the folders for it). A 
 to open a folder doesn't work there.
 Two things are Android's: holding still picks the widget up, and on Android 16 and the first Android 17 a sideways swipe
 turns the page.
+
+Above its zones is a **habit bar** (`Habits.kt`, docs/ZONES.md): Duolingo, each language and Boreen, grey until done today;
+a tap opens the app. The status comes from the Duo Flags and Boreen widget apps. A widget taller than wide gives the bar its spare height.
 
 **Flick swipe test** (`SwipeWidget.kt`, `SwipeDoc.kt`) is the experiment behind it: it only shows what it got.
 

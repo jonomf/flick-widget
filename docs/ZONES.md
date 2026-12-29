@@ -12,13 +12,17 @@ Explicit broadcast `com.jono.flick.action.ZONE` to `com.jono.flick`, whenever wh
 
     {
       "v": 1, "at": <ms when built>,
-      "state": {"glyph": "▶", "title": "Chapter 4", "line": "A book", "art": "content://…" | absent, "on": true},
+      "state": {"glyph": "▶", "title": "Chapter 4", "line": "A book", "art": "content://…" | absent, "on": true,
+                "pills": [{"icon": "video", "label": "FaceTime", "on": true, "until": <ms>}] | absent},
       "ring": [                       // up to 8
         {"at": 0, "key": "toggle", "label": "Pause", "glyph": "⏸"},      // at: direction, 0 = up, clockwise
         {"at": 4, "label": "Books", "glyph": "📖", "ring": [               // a folder: the first item is straight on
           {"key": "play:…", "label": "A book", "glyph": "📖", "art": "content://…"} ]}
       ]
     }
+
+`pills` (up to 2) are small yes-or-nos over the zone's picture on the touch spot and the first-touch widget: in colour when
+`on`, grey otherwise and again from `until` (the end of the day it counts for). `icon`: only `video`, a camera, so far.
 
 `"options": [ … ]` (same items, without `at`) lists everything a spot can hold: Flick's picker for changing the wheel.
 An item with both `key` and `ring` is a list the app fills itself (recent books): it moves as one and can't be edited.
@@ -36,6 +40,21 @@ On Android 14+ send with `setShareIdentityEnabled(true)`: each app can only set 
 
 `com.jono.flick/.ZoneWheel` (action `com.jono.flick.action.ZONE_WHEEL`, extra `zone`, same permission) opens a zone's
 ring: for an app's own widget shown as its ring. Use a mutable PendingIntent, so the launcher adds where it is.
+
+## Habits: the bar above the zones
+
+The first-touch widget has a bar with one part per daily habit: grey until it's done today, then in colour with a
+tick. An app hands its habits over in one explicit broadcast, `com.jono.flick.action.HABITS`, extra `json`:
+
+    {"v": 1, "items": [
+      {"key": "es", "label": "Spanish", "glyph": "🇪🇸", "app": "<package whose icon to show>" | absent,
+       "done": true, "until": <ms: when today's is over>, "known": true,
+       "text": "+35", "todo": "Spanish"} ]}      // under the picture: once done, and before
+
+`known: false` (couldn't find out today) shows as "?". Past `until` a done habit counts as not done.
+Send with `setShareIdentityEnabled(true)` (Android 14+): Flick takes it only from the packages and certificates in
+`Habits.PROVIDERS`. Flick sends `<package>.action.HABIT_REQUEST` (broadcast) every 15 minutes or so, and opens
+`<package>.action.HABIT_OPEN` (activity, extra `key`) for a tap. Both apps need each other in `<queries>`.
 
 ## Flick → app
 

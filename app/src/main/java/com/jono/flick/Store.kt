@@ -318,6 +318,10 @@ object Store {
     fun zone(ctx: Context, z: Zone): String? = prefs(ctx).getString("zone_" + z.id, null)
     fun setZone(ctx: Context, z: Zone, json: String) = prefs(ctx).edit().putString("zone_" + z.id, json).apply()
 
+    /** What [pkg] last said about its habits (JSON, as sent). */
+    fun habits(ctx: Context, pkg: String): String? = prefs(ctx).getString("habits_$pkg", null)
+    fun setHabits(ctx: Context, pkg: String, json: String) = prefs(ctx).edit().putString("habits_$pkg", json).apply()
+
     /** Where the zones are on screen; [cand] is a reading that still has to be seen twice. */
     fun zoneGrid(ctx: Context): ZoneGrid? = ZoneGrid.decode(prefs(ctx).getString("zone_grid", null))
     fun setZoneGrid(ctx: Context, g: ZoneGrid) = prefs(ctx).edit().putString("zone_grid", g.encode()).apply()

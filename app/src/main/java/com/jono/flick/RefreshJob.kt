@@ -12,6 +12,7 @@ class RefreshJob : JobService() {
     override fun onStartJob(params: JobParameters?): Boolean {
         runCatching { WidgetRenderer.renderAll(this) }
         runCatching { ZoneLink.requestAll(this) } // zones: ask each app how it stands
+        runCatching { HabitLink.requestAll(this) }
         return false
     }
 
