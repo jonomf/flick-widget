@@ -51,7 +51,7 @@ pile of pictures with a few words (`Landscape.kt`, gathered by `SceneLoader.kt`)
   or pause it; swipe left, up-left or up to open its app where you choose something (`Browse.kt`: Pocket Casts' podcasts, another
   app's "Library" shortcut; an app with neither opens as usual). Those directions are the Music, Podcasts and Audiobooks folders,
   so a turn reaches the other apps in them.
-- **Momma**: her symbol, title and line.
+- **Momma**: her symbol, title and line, and a camera: grey until today's FaceTime is marked, then green.
 - **Apps**: the Apps ring itself, up, right, down and left bigger.
 
 People's pictures come from the people on your wheels (same name), or Settings → People's pictures. Without one: their

@@ -27,6 +27,16 @@ class ZonesTest {
         assertEquals(2, s.ring.slots.count { it != null })
     }
 
+    @Test fun aPillIsDoneUntilItsDayEnds() {
+        val s = Zones.parse(Zone.MOMMA, """{"v":1,"at":1,"state":{"glyph":"x","title":"Away","line":"","pills":[
+            {"icon":"video","label":"FaceTime","on":true,"until":100},{"icon":"new","on":true},{"icon":"video","on":false}]}}""")!!
+        assertEquals("an icon Flick doesn't know is left out", 2, s.state.pills.size)
+        assertTrue(s.state.pills[0].done(99))
+        assertFalse(s.state.pills[0].done(100))
+        assertFalse(s.state.pills[1].done(1))
+        assertEquals("apps from before pills", 0, Zones.parse(Zone.MEDIA, json)!!.state.pills.size)
+    }
+
     @Test fun refusesWhatIsNotAZone() {
         assertNull(Zones.parse(Zone.MEDIA, null))
         assertNull(Zones.parse(Zone.MEDIA, "nope"))

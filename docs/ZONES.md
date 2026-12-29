@@ -12,13 +12,17 @@ Explicit broadcast `com.jono.flick.action.ZONE` to `com.jono.flick`, whenever wh
 
     {
       "v": 1, "at": <ms when built>,
-      "state": {"glyph": "▶", "title": "Chapter 4", "line": "A book", "art": "content://…" | absent, "on": true},
+      "state": {"glyph": "▶", "title": "Chapter 4", "line": "A book", "art": "content://…" | absent, "on": true,
+                "pills": [{"icon": "video", "label": "FaceTime", "on": true, "until": <ms>}] | absent},
       "ring": [                       // up to 8
         {"at": 0, "key": "toggle", "label": "Pause", "glyph": "⏸"},      // at: direction, 0 = up, clockwise
         {"at": 4, "label": "Books", "glyph": "📖", "ring": [               // a folder: the first item is straight on
           {"key": "play:…", "label": "A book", "glyph": "📖", "art": "content://…"} ]}
       ]
     }
+
+`pills` (up to 2) are small yes-or-nos over the zone's picture on the touch spot and the first-touch widget: in colour when
+`on`, grey otherwise and again from `until` (the end of the day it counts for). `icon`: only `video`, a camera, so far.
 
 `"options": [ … ]` (same items, without `at`) lists everything a spot can hold: Flick's picker for changing the wheel.
 An item with both `key` and `ring` is a list the app fills itself (recent books): it moves as one and can't be edited.

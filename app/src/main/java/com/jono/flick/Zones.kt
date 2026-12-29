@@ -45,7 +45,20 @@ object Zones {
     // ---------------------------------------------------------------- what an app hands over
 
     /** How a zone stands: its big symbol (or picture), a title and one line. [on]: something's going on. */
-    class State(val glyph: String, val title: String, val line: String, val art: String?, val on: Boolean)
+    class State(val glyph: String, val title: String, val line: String, val art: String?, val on: Boolean, val pills: List<Pill> = emptyList())
+
+    /** A small yes-or-no on the zone's picture: [icon] in colour once it's done, grey before that and again after [until]. */
+    class Pill(val icon: String, val label: String, private val on: Boolean, private val until: Long) {
+        fun done(at: Long) = on && at < until
+    }
+
+    private const val MOST_PILLS = 2
+    /** The icons there are ([Landscape] draws them). */
+    private val ICONS = setOf("video")
+
+    private fun pills(a: JSONArray?): List<Pill> = (0 until (a?.length() ?: 0)).mapNotNull { a!!.optJSONObject(it) }
+        .filter { it.optString("icon") in ICONS }.take(MOST_PILLS)
+        .map { Pill(it.optString("icon"), it.optString("label"), it.optBoolean("on"), it.optLong("until", Long.MAX_VALUE)) }
     /** [ring]: its own arrangement. [options]: everything it offers, to build another from. */
     class Sent(val at: Long, val state: State, val ring: Slot.Folder, val options: List<Slot>, val tiles: List<Tile> = emptyList())
     /**
@@ -63,7 +76,7 @@ object Zones {
             val ring = folder(zone, zone.title, "", o.optJSONArray("ring") ?: JSONArray(), null, 0)
             Sent(
                 o.optLong("at"),
-                State(s.optString("glyph"), s.optString("title"), s.optString("line"), s.optStr("art"), s.optBoolean("on")),
+                State(s.optString("glyph"), s.optString("title"), s.optString("line"), s.optStr("art"), s.optBoolean("on"), pills(s.optJSONArray("pills"))),
                 ring, options(zone, o.optJSONArray("options"), ring), tiles(o.optJSONArray("tiles")),
             )
         }.getOrNull()
