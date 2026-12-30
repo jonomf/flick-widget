@@ -77,8 +77,9 @@ picks. Holding still on a folder opens its ring there. A tap opens the zone's fu
 Two things are Android's: holding still before moving picks the widget up, and on Android 16 and the first Android 17 a sideways swipe
 turns the page.
 
-Above its zones is a **habit bar** (`Habits.kt`, docs/ZONES.md): Duolingo, each language and Boreen, grey until done today;
-a tap opens the app. The status comes from the Duo Flags and Boreen widget apps.
+Above its zones is a **habit bar** (`Habits.kt`, docs/ZONES.md): the Todoist check-in, Duolingo, each language and Boreen, grey
+until done today; a tap opens the app. The status comes from the Todoist, Duo Flags and Boreen widget apps. The check-in is under a
+flap until it's done: a tap opens your Todoist widgets side by side, with a button to say they're reviewed for today.
 
 On top of that is the **garden bar** (`Garden.kt`, `GardenBar.kt`): Now's people garden, a small plant per person growing out of
 a pill with their picture, name or initials. Sprout, bud, flower (time to hang out), drooping (time to text), bare; under glass is

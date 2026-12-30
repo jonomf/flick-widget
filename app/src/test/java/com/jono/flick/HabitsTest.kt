@@ -36,6 +36,15 @@ class HabitsTest {
         listOf("", "habit/", "habit/com.other/es", "media/es", "habit/$pkg").forEach { assertNull(it, Habits.tapped(it)) }
     }
 
+    @Test fun checkInComesFirstUnderItsFlap() {
+        val p = Habits.PROVIDERS.first().pkg
+        assertEquals("com.jono.todoistwidget", p)
+        val sent = """{"v":1,"items":[{"key":"checkin","label":"Todoist check-in","done":true,"until":1000,"flap":true,"text":"Reviewed","todo":"Check in"}]}"""
+        assertTrue(Habits.parse(p, sent, 500)!![0].let { it.done && it.flap && it.text == "Reviewed" })
+        assertTrue(Habits.parse(p, sent, 1000)!![0].let { !it.done && it.flap && it.text == "Check in" })
+        assertFalse(Habits.parse(pkg, json, 0)!![0].flap)
+    }
+
     @Test fun barTakesTheSpareHeight() {
         assertEquals(76f, Habits.height(360f, 470f), 0f)
         assertEquals(60f, Habits.height(360f, 420f), 0f)

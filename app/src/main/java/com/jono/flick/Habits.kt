@@ -19,11 +19,11 @@ import org.json.JSONObject
 /**
  * One thing to do each day, as its app says it stands (docs/ZONES.md, "Habits").
  * [text]: a word or number under its picture. [app]: whose icon it has; without one, [glyph].
- * [known]: false when its app couldn't find out today.
+ * [known]: false when its app couldn't find out today. [flap]: shown under a flap until it's done.
  */
 class Habit(
     val pkg: String, val key: String, val label: String, val app: String?, val glyph: String,
-    val done: Boolean, val known: Boolean, val text: String,
+    val done: Boolean, val known: Boolean, val text: String, val flap: Boolean = false,
 ) {
     /** What the first-touch widget sends when it's tapped. */
     val tap get() = "$TAP$pkg/$key"
@@ -39,6 +39,7 @@ object Habits {
     class Provider(val pkg: String, val cert: String)
 
     val PROVIDERS = listOf(
+        Provider("com.jono.todoistwidget", "68056B976466138CC97D016E6997CDC40F9B795FCE4C612AE95122C1BCB5B25E"),
         Provider("com.jono.duowidget", "B93183476801C0BEB88B33C581B2C5B5031E06E6994E8B9EA9E86F6D5D9494ED"),
         Provider("com.jono.boreenwidget", "3F89159BCC57A8125131B6D49511BE9D54010D77B560B7450EEEC2681D140579"),
     )
@@ -67,6 +68,7 @@ object Habits {
                 Habit(
                     pkg, key, label, h.optString("app").ifBlank { null }, h.optString("glyph").ifBlank { label.take(1) },
                     done, done || h.optBoolean("known", true), h.optString(if (done) "text" else "todo").ifBlank { label },
+                    h.optBoolean("flap"),
                 )
             }
         }.getOrNull()
@@ -162,6 +164,7 @@ object HabitBar {
             val y = pad + size / 2
             if (k > 0) c.drawLine(each * k, h * 0.24f, each * k, h * 0.76f, line)
             picture(c, s, s.app?.let(icon), x, y, size, main)
+            if (s.flap && !s.done) flap(c, x, y, size, ink, panel)
             if (s.done) tick(c, x + size * 0.46f, y + size * 0.32f, size * 0.23f)
             words.alpha = if (s.done) 255 else 190
             words.isFakeBoldText = s.done
@@ -191,6 +194,17 @@ object HabitBar {
             c.drawText(s.glyph, x, y - (p.ascent() + p.descent()) / 2, p)
         }
         c.restoreToCount(save)
+    }
+
+    /** A lid over the picture, hinged at the top, with a tab to lift it by. The picture shows under its edge. */
+    private fun flap(c: Canvas, x: Float, y: Float, size: Float, ink: Int, panel: Int) {
+        val r = size / 2
+        val low = y + r * 0.42f
+        val lid = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ink; setShadowLayer(size * 0.07f, 0f, size * 0.04f, 0x66000000) }
+        val round = size * 0.14f
+        c.drawRoundRect(x - r * 1.08f, y - r * 1.04f, x + r * 1.08f, low, round, round, lid)
+        val mark = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = panel; strokeWidth = size * 0.07f; strokeCap = Paint.Cap.ROUND }
+        c.drawLine(x - r * 0.3f, low - size * 0.14f, x + r * 0.3f, low - size * 0.14f, mark)
     }
 
     private fun tick(c: Canvas, x: Float, y: Float, r: Float) {

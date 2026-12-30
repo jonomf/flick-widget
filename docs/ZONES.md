@@ -55,6 +55,7 @@ tick. An app hands its habits over in one explicit broadcast, `com.jono.flick.ac
        "done": true, "until": <ms: when today's is over>, "known": true,
        "text": "+35", "todo": "Spanish"} ]}      // under the picture: once done, and before
 
+`flap: true` puts its picture under a flap until it's done: something to open and go through once a day (Todoist's check-in).
 `known: false` (couldn't find out today) shows as "?". Past `until` a done habit counts as not done.
 Send with `setShareIdentityEnabled(true)` (Android 14+): Flick takes it only from the packages and certificates in
 `Habits.PROVIDERS`. Flick sends `<package>.action.HABIT_REQUEST` (broadcast) every 15 minutes or so, and opens

@@ -45,6 +45,7 @@
         <package android:name="com.jono.mommawidget" />
         <package android:name="com.jono.audiobookwidget" />
         <!-- The apps behind the habit bar. -->
+        <package android:name="com.jono.todoistwidget" />
         <package android:name="com.jono.duowidget" />
         <package android:name="com.jono.boreenwidget" />
         <intent>
