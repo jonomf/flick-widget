@@ -119,15 +119,24 @@ class TouchWidget : AppWidgetProvider() {
             }.draw(Canvas(picture), side.toFloat(), scene, System.currentTimeMillis())
             val tree = TouchTree.of(TouchDoc.ZONES.map { it to ring(ctx, it) }, if (Build.VERSION.SDK_INT < 37) TouchTree.MOST_16 else TouchTree.MOST)
             val items = tree.nodes.flatMap { it.folder?.slots.orEmpty().filterNotNull() }
-            val tiles = RingArt.tiles(ctx, items, side * TouchDoc.RING, MOST_BYTES - 4L * side * side - 4L * w * bar)
-            var tile = 0
-            val nodes = tree.nodes.map { n ->
+            val u = TouchDoc.scale(w, h, d)
+            val tiles = RingArt.tiles(ctx, items, u, MOST_BYTES - 4L * side * side - 4L * w * bar)
+            // The items' tiles, in the order they're drawn.
+            var tile = TouchDoc.ITEMS
+            val drawn = tree.nodes.map { n -> List(Slot.SLOTS) { i -> if (n.folder?.slots?.get(i) == null) null else tile++ } }
+            val at = tree.nodes.withIndex().associate { (k, n) -> (n.zone to n.path) to k }
+            val nodes = tree.nodes.mapIndexed { k, n ->
+                // Empty spots only show where something can be put.
+                val empty = if (n.zone == Zone.APPS && n.folder?.live == null) TouchDoc.DOT else TouchDoc.BLANK
+                val names = RingArt.names(n, u)
                 TouchDoc.Node(
-                    n.zone, n.path, List(Slot.SLOTS) { i -> if (n.folder?.slots?.get(i) == null) 0 else ++tile },
-                    RingArt.names(n, d, box * TouchDoc.RING), n.into.toList(),
+                    n.zone, n.path, drawn[k].map { it ?: empty },
+                    List(Slot.SLOTS) { i -> RingArt.target(n, i) { zone, path, slot -> at[zone to path]?.let { drawn[it][slot] } } },
+                    names, RingArt.widths(names, u), n.into.toList(),
                 )
             }
-            val lit = ctx.getColor(R.color.accent_text) and 0xFFFFFF or 0x66000000
+            val accent = ctx.getColor(R.color.accent_text)
+            val colors = TouchDoc.Colors(ctx.getColor(R.color.widget_bg), ctx.getColor(R.color.widget_text), accent, panel, accent and 0xFFFFFF or 0x66000000)
             val gap = (Habits.GAP * d).toInt()
             val taps = buttons.toMutableList()
             val strip = if (bar == 0) null else {
@@ -151,7 +160,7 @@ class TouchWidget : AppWidgetProvider() {
                 }
                 TouchDoc.Bar(bar, RingArt.png(art).also { art.recycle() })
             }
-            return TouchDoc.build(w, h, d, RingArt.png(picture), tiles, nodes, TouchDoc.Colors(ctx.getColor(R.color.widget_bg), ink, lit), strip, taps)
+            return TouchDoc.build(w, h, d, RingArt.png(picture), tiles, nodes, colors, strip, taps, TouchDoc.Feel(Store.dwellMs(ctx) / 1000f, Store.haptics(ctx)))
         }
 
         /** [ids] side by side on the bar that starts at [top] and is [high] with the [gap] under it, of [bar] altogether (pixels). */
@@ -241,7 +250,7 @@ class TouchPickActivity : Activity() {
         val z = p.zone
         val ring = TouchWidget.ring(this, z)
         // A zone with nothing in it yet, or a folder that's gone: its full ring (which says what's missing).
-        when (val r = ring?.let { TouchTree.resolve(it, p.path, p.pick) }) {
+        when (val r = ring?.let { TouchTree.resolve(it, p.path, p.pick, p.open) }) {
             null -> open(FlickActivity.ringIntent(this, z), z)
             is TouchTree.Pick.Ring -> open(FlickActivity.ringIntent(this, z, r.path), z)
             is TouchTree.Pick.Spot -> when {

@@ -57,17 +57,26 @@ class TouchDocTest {
 
     @Test fun builds() {
         val png = TouchDoc.Png(1, 1, ByteArray(10))
-        val nodes = TouchDoc.ZONES.map { TouchDoc.Node(it, emptyList(), List(8) { 0 }, List(9) { "x" }, List(8) { 0 }) }
-        val doc = TouchDoc.build(500, 500, 2f, png, TouchDoc.Tiles(png, 1, 1, 1), nodes, TouchDoc.Colors(0, 0, 0))
+        val nodes = TouchDoc.ZONES.map { TouchDoc.Node(it, emptyList(), List(8) { 0 }, List(8) { 0 }, List(9) { "x" }, List(9) { 5f }, List(8) { 0 }) }
+        val doc = TouchDoc.build(500, 500, 2f, png, TouchDoc.Tiles(png, 1, 1, 1), nodes, TouchDoc.Colors(0, 0, 0, 0, 0))
         assertEquals(0, doc[0].toInt()) // the header comes first
         assertTrue(doc.size > 1000)
     }
 
+    @Test fun aRingHeldOpenShowsAFolderInsteadOfGoingThrough() {
+        val inner = Slot.Folder("Inner").also { it.slots[2] = Slot.App("a.b", "B") }
+        val ring = Slot.Folder("Apps").also { it.slots[2] = inner }
+        val p = TouchDoc.parse("apps::2o")!!
+        assertEquals(listOf(2), (TouchTree.resolve(ring, p.path, p.pick, p.open) as TouchTree.Pick.Ring).path)
+        assertTrue(TouchTree.resolve(ring, emptyList(), 2) is TouchTree.Pick.Do)
+        listOf("apps::o", "apps::9o", "apps::-o").forEach { assertNull(it, TouchDoc.parse(it)) }
+    }
+
     @Test fun buildsWithTwoBarsOfButtons() {
         val png = TouchDoc.Png(1, 1, ByteArray(10))
-        val nodes = TouchDoc.ZONES.map { TouchDoc.Node(it, emptyList(), List(8) { 0 }, List(9) { "x" }, List(8) { 0 }) }
+        val nodes = TouchDoc.ZONES.map { TouchDoc.Node(it, emptyList(), List(8) { 0 }, List(8) { 0 }, List(9) { "x" }, List(9) { 5f }, List(8) { 0 }) }
         val taps = List(TouchDoc.MOST_TAPS) { TouchDoc.Tap("garden/$it", true, it / 24f, 0f, (it + 1) / 24f, 0.5f, 0.07f) }
-        val doc = TouchDoc.build(500, 700, 2f, png, TouchDoc.Tiles(png, 1, 1, 1), nodes, TouchDoc.Colors(0, 0, 0), TouchDoc.Bar(220, png), taps)
+        val doc = TouchDoc.build(500, 700, 2f, png, TouchDoc.Tiles(png, 1, 1, 1), nodes, TouchDoc.Colors(0, 0, 0, 0, 0), TouchDoc.Bar(220, png), taps)
         assertTrue(String(doc, Charsets.ISO_8859_1).contains("tap:garden/23:"))
     }
 }
