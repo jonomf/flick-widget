@@ -10,20 +10,21 @@ object SceneLoader {
         Thread(r, "flick-scene").apply { priority = Thread.NORM_PRIORITY - 1 }
     }
 
-    /** [done] gets it, on the worker thread. [size]: how big the spot is, in pixels. */
-    fun load(ctx: Context, size: Int, done: (Scene) -> Unit) {
+    /** [done] gets it, on the worker thread. [size]: how big the spot is, in pixels. [also]: more people whose pictures it needs. */
+    fun load(ctx: Context, size: Int, also: List<String> = emptyList(), done: (Scene) -> Unit) {
         val app = ctx.applicationContext
-        worker.execute { runCatching { gather(app, size) }.onSuccess(done) }
+        worker.execute { runCatching { gather(app, size, also) }.onSuccess(done) }
     }
 
-    private fun gather(ctx: Context, size: Int): Scene {
+    private fun gather(ctx: Context, size: Int, also: List<String>): Scene {
         val now = Doing.parse(Store.nowRing(ctx))
         val media = ZoneLink.sent(ctx, Zone.MEDIA)
         val pictures = pictures(ctx)
         fun photo(name: String): Bitmap? = People.match(name, pictures.keys)?.let { Icons.photo(ctx, pictures.getValue(it)) }
         return Scene(
             now = now,
-            photos = (now?.on?.with.orEmpty() + now?.day.orEmpty().flatMap { it.with } + now?.events.orEmpty().flatMap { it.with }).distinctBy { People.key(it.name) }.mapNotNull { p -> photo(p.name)?.let { People.key(p.name) to it } }.toMap(),
+            photos = (now?.on?.with.orEmpty() + now?.day.orEmpty().flatMap { it.with } + now?.events.orEmpty().flatMap { it.with })
+                .map { it.name }.plus(also).distinctBy { People.key(it) }.mapNotNull { n -> photo(n)?.let { People.key(n) to it } }.toMap(),
             media = media?.state,
             cover = media?.state?.art?.let { art(ctx, it, size / 3) },
             recent = media?.let { Zones.covers(it) }.orEmpty().take(2).mapNotNull { art(ctx, it, size / 5) },

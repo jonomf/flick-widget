@@ -50,18 +50,19 @@ object TouchDoc {
 
     class Colors(val panel: Int, val ink: Int, val accent: Int)
 
-    /** A strip on top of the zones, all the widget's width. [height]: the room it takes, in pixels, with the gap under it. */
+    /** The strip on top of the zones (its bars, one above the other), all the widget's width. [height]: the room it takes, in pixels, with the gap under it. */
     class Bar(val height: Int, val png: Png)
 
     /**
      * A button: tapping it (a finger that comes down in it and lifts without swiping) sends [id] instead of the
      * zone's tap. Its edges are parts, 0 to 1, of the strip ([bar]) or of the zones' square. On the square a finger
      * still brings up the zone's ring, so a swipe that starts on a button works as anywhere; the strip has no ring.
+     * [gap]: how much of its lower end is only the gap under it, as a part too: it's still the button, but isn't lit.
      */
-    class Tap(val id: String, val bar: Boolean, val l: Float, val t: Float, val r: Float, val b: Float)
+    class Tap(val id: String, val bar: Boolean, val l: Float, val t: Float, val r: Float, val b: Float, val gap: Float = 0f)
 
-    /** No more than this many. */
-    const val MOST_TAPS = 16
+    /** No more than this many: the habits, the garden and the media tiles. */
+    const val MOST_TAPS = 24
     private const val TAPPED_KEY = "tap"
     /** The [Tap] that sent [key]. */
     fun parseTap(key: String?): String? =
@@ -125,8 +126,8 @@ object TouchDoc {
     /** Which button that is (0: none), whether it's being tapped, whether the ring shows. */
     private val HIT = id(); private val TAPPED = id(); private val SHOWN = id()
     private val ROW = id(); private val BAR_TOP = id()
-    /** The strip's lower edge and middle; the lit button's middle. */
-    private val PY = id(); private val PR = id(); private val PX = id()
+    /** The strip's lower edge; the lit button's middle and size. */
+    private val PY = id(); private val PX = id(); private val PM = id(); private val PR = id()
     private val SLOT = id() // and on: nine for each of the eight
     private const val PICTURE = 300
     private const val TILES = 301
@@ -140,6 +141,8 @@ object TouchDoc {
     private const val INTO_LIST = 0x200001
     private const val TILE_LIST = 0x200002
     private const val TAP_LIST = 0x200003
+    private const val TAP_MIDDLES = 0x200004
+    private const val TAP_SIZES = 0x200005
 
     private const val ADD = 0x310001
     private const val SUB = 0x310002
@@ -199,6 +202,9 @@ object TouchDoc {
         numbers(TILE_LIST, nodes.flatMap { it.tiles })
         png(PICTURE, picture)
         numbers(TAP_LIST, listOf(0f) + taps.map { if (it.bar) (it.l + it.r) / 2 else 0f })
+        // In pixels: how far down the strip each one's middle is, and how big its light, clear of its neighbours.
+        numbers(TAP_MIDDLES, listOf(0f) + taps.map { if (it.bar) (it.t + it.b - it.gap) / 2 * strip else 0f })
+        numbers(TAP_SIZES, listOf(0f) + taps.map { if (it.bar) minOf((it.b - it.gap - it.t) * strip * 0.46f, (it.r - it.l) * w * 0.6f) else 0f })
         png(TILES, tiles.png)
         bar?.let { png(STRIP, it.png) }
         for (x in listOf(START_X, START_Y, FROM_X, FROM_Y, TAIL_X, TAIL_Y, LINE_X, LINE_Y, NODE, ACTIVE, BEGUN, SEEN)) op(80, x, n(0f))
@@ -333,7 +339,8 @@ object TouchDoc {
         if (bar != null) {
             expr(PY, v(BAR_TOP), n(bar.png.h.toFloat()), v(ADD))
             expr(PX, n(AWAY), v(TAP_LIST), v(HIT), v(ITEM), v(W), v(MUL), v(TAPPED), v(ACTIVE), v(MUL), v(TOP), v(START_Y), v(SUB), v(MIN), v(IFELSE))
-            expr(PR, v(BAR_TOP), n(bar.png.h / 2f), v(ADD))
+            expr(PM, v(BAR_TOP), v(TAP_MIDDLES), v(HIT), v(ITEM), v(ADD))
+            expr(PR, v(TAP_SIZES), v(HIT), v(ITEM))
         }
         val words = WORDS_DP * d
         paint(colors.ink, words)
@@ -343,7 +350,7 @@ object TouchDoc {
             op(149, STRIP, n(0f), n(0f), n(bar.png.w.toFloat()), n(tall), n(0f), v(BAR_TOP), v(W), v(PY), 6, n(1f), 0)
             // A finger on one of its buttons lights it.
             paint(colors.accent, words)
-            op(46, v(PX), v(PR), n(tall * 0.46f))
+            op(46, v(PX), v(PM), v(PR))
         }
         paint(colors.panel, words)
         op(46, v(CX), v(CY), v(R))

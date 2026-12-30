@@ -69,11 +69,13 @@ class TouchWidget : AppWidgetProvider() {
                 val w = (opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 320).coerceAtLeast(100) * d).toInt()
                 val h = (opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 320).coerceAtLeast(100) * d).toInt()
                 val habits = HabitLink.all(app)
-                val side = minOf(side(w, h, bar(w, h, d, habits)), MAX_PX)
-                SceneLoader.load(app, side) { scene ->
+                val garden = GardenLink.get(app)
+                val side = minOf(side(w, h, bars(w, h, d, habits, garden).total), MAX_PX)
+                val named = garden?.shown(w / d)?.plants.orEmpty().map { it.name }
+                SceneLoader.load(app, side, named) { scene ->
                     if (turn != latest.get()) return@load // several apps answer at once: only the last is drawn
                     val views = runCatching {
-                        val doc = document(app, w, h, side, scene, habits)
+                        val doc = document(app, w, h, side, scene, habits, garden)
                         if (shown.put(id, doc.contentHashCode()) == doc.contentHashCode()) return@load
                         fromDocument(doc).apply { setOnClickPendingIntent(TouchDoc.PICKED, picked(app)) }
                     }.getOrElse { Log.w("Flick", "first-touch widget", it); fallback(app) }
@@ -85,23 +87,28 @@ class TouchWidget : AppWidgetProvider() {
             }
         }
 
-        /** The habit bar's height with the gap under it, in pixels; 0 without one. */
-        fun bar(w: Int, h: Int, d: Float, habits: List<Habit>): Int =
-            if (habits.isEmpty()) 0 else (Habits.height(w / d, h / d) * d).toInt()
+        /** The bars' heights in pixels, each with the gap under it; 0 for one that isn't there. */
+        class Tall(val garden: Int, val habits: Int) {
+            val total get() = garden + habits
+        }
 
-        /** The zones' square: what the bar leaves. */
+        fun bars(w: Int, h: Int, d: Float, habits: List<Habit>, garden: Garden?): Tall =
+            Bars.of(w / d, h / d, garden != null, habits.isNotEmpty()).let { Tall((it.garden * d).toInt(), (it.habits * d).toInt()) }
+
+        /** The zones' square: what the bars leave. */
         fun side(w: Int, h: Int, bar: Int): Int = minOf(w, h - bar)
 
         /**
          * [side]: how big the picture is drawn, at most the zones' own size. [buttons]: on the zones, besides the
-         * habit bar's own.
+         * bars' own.
          */
         fun document(
             ctx: Context, w: Int, h: Int, side: Int, scene: Scene,
-            habits: List<Habit> = emptyList(), buttons: List<TouchDoc.Tap> = tileTaps(scene.tiles.map { it.first }),
+            habits: List<Habit> = emptyList(), garden: Garden? = null, buttons: List<TouchDoc.Tap> = tileTaps(scene.tiles.map { it.first }),
         ): ByteArray {
             val d = ctx.resources.displayMetrics.density
-            val bar = bar(w, h, d, habits)
+            val tall = bars(w, h, d, habits, garden)
+            val bar = tall.total
             val box = side(w, h, bar)
             val clock = if (DateFormat.is24HourFormat(ctx)) "H:mm" else "h:mm"
             val panel = ctx.getColor(R.color.btn_bg)
@@ -121,17 +128,38 @@ class TouchWidget : AppWidgetProvider() {
                 )
             }
             val lit = ctx.getColor(R.color.accent_text) and 0xFFFFFF or 0x66000000
+            val gap = (Habits.GAP * d).toInt()
+            val taps = buttons.toMutableList()
             val strip = if (bar == 0) null else {
-                val tall = bar - (Habits.GAP * d).toInt()
-                val art = HabitBar.draw(w, tall, d, habits, panel, ink, Store.quadClear(ctx)) { pkg ->
-                    runCatching { Icons.bitmap(ctx, Slot.App(pkg, ""), tall) }.getOrNull()
+                // Both bars as one picture, the garden on top.
+                val art = Bitmap.createBitmap(w, bar - gap, Bitmap.Config.ARGB_8888)
+                val c = Canvas(art)
+                if (garden != null && tall.garden > 0) {
+                    GardenBar(d, panel, ink, Store.quadClear(ctx)).draw(c, w.toFloat(), (tall.garden - gap).toFloat(), garden) { scene.photos[People.key(it)] }
+                    val shown = garden.shown(w / d)
+                    val ids = shown.plants.map { Garden.tap(it) } + if (shown.more > 0 || shown.spots == 0) listOf(Garden.ALL) else emptyList()
+                    taps += row(ids, 0, tall.garden, bar, gap)
+                }
+                if (tall.habits > 0) {
+                    val high = tall.habits - gap
+                    val part = HabitBar.draw(w, high, d, habits, panel, ink, Store.quadClear(ctx)) { pkg ->
+                        runCatching { Icons.bitmap(ctx, Slot.App(pkg, ""), high) }.getOrNull()
+                    }
+                    c.drawBitmap(part, 0f, tall.garden.toFloat(), null)
+                    part.recycle()
+                    taps += row(habits.map { it.tap }, tall.garden, tall.habits, bar, gap)
                 }
                 TouchDoc.Bar(bar, RingArt.png(art).also { art.recycle() })
             }
-            val taps = buttons + if (bar == 0) emptyList() else habits.mapIndexed { k, s ->
-                TouchDoc.Tap(s.tap, true, k / habits.size.toFloat(), 0f, (k + 1) / habits.size.toFloat(), 1f)
-            }
             return TouchDoc.build(w, h, d, RingArt.png(picture), tiles, nodes, TouchDoc.Colors(ctx.getColor(R.color.widget_bg), ink, lit), strip, taps)
+        }
+
+        /** [ids] side by side on the bar that starts at [top] and is [high] with the [gap] under it, of [bar] altogether (pixels). */
+        private fun row(ids: List<String>, top: Int, high: Int, bar: Int, gap: Int): List<TouchDoc.Tap> = ids.mapIndexed { k, id ->
+            TouchDoc.Tap(
+                id, true, k / ids.size.toFloat(), top / bar.toFloat(), (k + 1) / ids.size.toFloat(), (top + high) / bar.toFloat(),
+                gap / bar.toFloat(),
+            )
         }
 
         /** Before a media tile's type, in its [TouchDoc.Tap]'s id. */
@@ -194,7 +222,9 @@ class TouchPickActivity : Activity() {
     /** One of the widget's own buttons ([TouchDoc.Tap]). */
     private fun tap(id: String) {
         if (Store.practice(this)) {
-            Toast.makeText(this, "Practice: ${HabitLink.all(this).firstOrNull { it.tap == id }?.label ?: id}", Toast.LENGTH_SHORT).show()
+            val what = HabitLink.all(this).firstOrNull { it.tap == id }?.label
+                ?: GardenLink.get(this)?.plants?.firstOrNull { Garden.tap(it) == id }?.name ?: id
+            Toast.makeText(this, "Practice: $what", Toast.LENGTH_SHORT).show()
         } else if (id.startsWith(TouchWidget.TILE_TAP)) {
             val t = ZoneLink.sent(this, Zone.MEDIA)?.tiles?.firstOrNull { TouchWidget.TILE_TAP + it.type == id }
             if (t == null || !ZoneLink.pick(this, Slot.Act(Zone.MEDIA, t.key, t.title, t.glyph))) {
@@ -202,6 +232,8 @@ class TouchPickActivity : Activity() {
             }
         } else if (id.startsWith(Habit.TAP) && !HabitLink.open(this, id)) {
             Toast.makeText(this, "Couldn't open it. Is its app up to date?", Toast.LENGTH_LONG).show()
+        } else if (id.startsWith(Garden.TAP) && !GardenLink.open(this, id)) {
+            Toast.makeText(this, "Couldn't open the garden. Is Now up to date?", Toast.LENGTH_LONG).show()
         }
     }
 
@@ -238,7 +270,7 @@ class TouchPickActivity : Activity() {
     /** Opens the ring over its zone: the home screen says where the whole widget is. */
     private fun open(i: Intent, z: Zone) {
         i.sourceBounds = intent.sourceBounds?.let { b ->
-            val bar = TouchWidget.bar(b.width(), b.height(), resources.displayMetrics.density, HabitLink.all(this))
+            val bar = TouchWidget.bars(b.width(), b.height(), resources.displayMetrics.density, HabitLink.all(this), GardenLink.get(this)).total
             val half = TouchWidget.side(b.width(), b.height(), bar) / 2
             val k = Quad.ZONES.indexOf(z)
             val x = b.centerX() + if (k < 0) 0 else if (k % 2 == 0) -half / 2 else half / 2

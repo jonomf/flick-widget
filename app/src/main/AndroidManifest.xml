@@ -215,6 +215,16 @@
             </intent-filter>
         </receiver>
 
+        <!-- The people garden, from Now too (Garden.kt). -->
+        <receiver
+            android:name=".GardenReceiver"
+            android:exported="true"
+            android:permission="com.jono.flick.permission.RING">
+            <intent-filter>
+                <action android:name="com.jono.flick.action.GARDEN" />
+            </intent-filter>
+        </receiver>
+
         <!-- Zones from other apps (see ZoneLink.kt). -->
         <receiver
             android:name=".ZoneReceiver"

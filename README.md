@@ -77,7 +77,12 @@ Two things are Android's: holding still picks the widget up, and on Android 16 a
 turns the page.
 
 Above its zones is a **habit bar** (`Habits.kt`, docs/ZONES.md): Duolingo, each language and Boreen, grey until done today;
-a tap opens the app. The status comes from the Duo Flags and Boreen widget apps. A widget taller than wide gives the bar its spare height.
+a tap opens the app. The status comes from the Duo Flags and Boreen widget apps.
+
+On top of that is the **garden bar** (`Garden.kt`, `GardenBar.kt`): Now's people garden, a small plant per person growing out of
+a pill with their picture, name or initials. Sprout, bud, flower (time to hang out), drooping (time to text), bare; under glass is
+resting, a flag is a planned hang. The pill's rim is coloured when they're due. As many as fit, in the garden's own order, then
+"+3"; a tap opens that person in Now. A widget taller than wide gives the two bars its spare height.
 
 **Flick swipe test** (`SwipeWidget.kt`, `SwipeDoc.kt`) is the experiment behind it: it only shows what it got.
 

@@ -324,6 +324,10 @@ object Store {
     fun zone(ctx: Context, z: Zone): String? = prefs(ctx).getString("zone_" + z.id, null)
     fun setZone(ctx: Context, z: Zone, json: String) = prefs(ctx).edit().putString("zone_" + z.id, json).apply()
 
+    /** The people garden as Now last sent it (JSON). */
+    fun garden(ctx: Context): String? = prefs(ctx).getString("garden", null)
+    fun setGarden(ctx: Context, json: String) = prefs(ctx).edit().putString("garden", json).apply()
+
     /** What [pkg] last said about its habits (JSON, as sent). */
     fun habits(ctx: Context, pkg: String): String? = prefs(ctx).getString("habits_$pkg", null)
     fun setHabits(ctx: Context, pkg: String, json: String) = prefs(ctx).edit().putString("habits_$pkg", json).apply()

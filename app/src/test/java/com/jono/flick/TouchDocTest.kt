@@ -62,4 +62,12 @@ class TouchDocTest {
         assertEquals(0, doc[0].toInt()) // the header comes first
         assertTrue(doc.size > 1000)
     }
+
+    @Test fun buildsWithTwoBarsOfButtons() {
+        val png = TouchDoc.Png(1, 1, ByteArray(10))
+        val nodes = TouchDoc.ZONES.map { TouchDoc.Node(it, emptyList(), List(8) { 0 }, List(9) { "x" }, List(8) { 0 }) }
+        val taps = List(TouchDoc.MOST_TAPS) { TouchDoc.Tap("garden/$it", true, it / 24f, 0f, (it + 1) / 24f, 0.5f, 0.07f) }
+        val doc = TouchDoc.build(500, 700, 2f, png, TouchDoc.Tiles(png, 1, 1, 1), nodes, TouchDoc.Colors(0, 0, 0), TouchDoc.Bar(220, png), taps)
+        assertTrue(String(doc, Charsets.ISO_8859_1).contains("tap:garden/23:"))
+    }
 }
