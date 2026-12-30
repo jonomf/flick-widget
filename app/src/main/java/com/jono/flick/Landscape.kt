@@ -769,8 +769,12 @@ object People {
         return have.filter { key(it).substringBefore(' ') == k }.distinctBy { key(it) }.singleOrNull()
     }
 
-    fun initials(name: String): String =
-        name.trim().split(' ').filter { it.isNotBlank() }.take(2).joinToString("") { it.take(1).uppercase() }.ifEmpty { "?" }
+    /** Two letters: "Ana Lopez" is AL; with one name only, its first two ("Ana": An), so fewer people look the same. */
+    fun initials(name: String): String {
+        val parts = name.trim().split(' ').filter { it.isNotBlank() }
+        if (parts.size == 1) return parts[0].let { it.take(it.offsetByCodePoints(0, minOf(2, it.codePointCount(0, it.length)))) }.replaceFirstChar { it.uppercase() }
+        return parts.take(2).joinToString("") { it.take(1).uppercase() }.ifEmpty { "?" }
+    }
 
     /** Always the same colour for the same person, dark enough for white letters. */
     fun color(name: String): Int = COLORS[abs(key(name).hashCode() % COLORS.size)]

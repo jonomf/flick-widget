@@ -126,6 +126,9 @@ class LandscapeTest {
         assertNull(People.match("Dan", have))
         assertNull(People.match("", have))
         assertEquals("AL", People.initials("Ana Lopez"))
+        assertEquals("An", People.initials(" ana "))
+        assertEquals("X", People.initials("x"))
+        assertEquals("?", People.initials(" "))
         assertEquals(People.color("Ana"), People.color(" ana"))
     }
 }

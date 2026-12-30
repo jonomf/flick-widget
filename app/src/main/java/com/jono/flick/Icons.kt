@@ -135,7 +135,7 @@ object Icons {
             c.drawCircle(cx, cy, size / 2, Paint(Paint.ANTI_ALIAS_FLAG).apply { this.shader = shader })
         } else {
             c.drawCircle(cx, cy, size / 2, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ctx.getColor(R.color.btn_bg) })
-            val initials = name.split(" ").filter { it.isNotBlank() }.take(2).joinToString("") { it.take(1).uppercase() }
+            val initials = People.initials(name)
             val t = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = ctx.getColor(R.color.btn_text)
                 textAlign = Paint.Align.CENTER
